@@ -201,7 +201,7 @@ jobs:
             done
           fi
           scripts/kconfig/merge_config.sh -m -O . .config "$GITHUB_WORKSPACE"/config/*.configfrag "${EXTRA_FRAGS[@]}"
-          make ARCH=arm64 olddefconfig LLVM=1 CC="${CC_LAUNCHER}clang" HOSTCC="${CC_LAUNCHER}clang"
+          make ARCH=arm64 olddefconfig LLVM=1 CC="${CC_LAUNCHER}clang" HOSTCC=clang
           grep -E '^CONFIG_(RUST|ASHMEM_RUST|ANDROID_BINDER_IPC_RUST|ARCH_MEDIATEK|DRM_MEDIATEK|VIDEO_MEDIATEK_MT6789_VDEC)=' .config
           for sym in CONFIG_RUST CONFIG_ASHMEM_RUST CONFIG_ANDROID_BINDER_IPC_RUST; do
             grep -q "^${sym}=y$" .config || { echo "FATAL: $sym=y missing from .config"; exit 1; }
@@ -219,7 +219,7 @@ jobs:
         run: |
           cd "$GITHUB_WORKSPACE/android-common"
           make -j"$(nproc)" ARCH=arm64 LLVM=1 \
-            CC="${CC_LAUNCHER}clang" HOSTCC="${CC_LAUNCHER}clang" \
+            CC="${CC_LAUNCHER}clang" HOSTCC=clang \
             Image Image.gz modules
 
       - name: Compile out-of-tree MT6789 ConnSys modules & stage vendor_dlkm
@@ -251,7 +251,7 @@ jobs:
           # Build out-of-tree MT6789 ConnSys Wi-Fi/BT/WMT modules
           make -j"$(nproc)" ARCH=arm64 -C "$GITHUB_WORKSPACE/android-common" \
             M="$GITHUB_WORKSPACE/drivers/connsys" LLVM=1 \
-            CC="${CC_LAUNCHER}clang" HOSTCC="${CC_LAUNCHER}clang" modules
+            CC="${CC_LAUNCHER}clang" HOSTCC=clang modules
           for ko in \
             btif/common/btif_drv.ko \
             connectivity/connadp.ko \
