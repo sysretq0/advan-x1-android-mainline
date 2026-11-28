@@ -1,15 +1,15 @@
 #!/bin/bash
-# Advan X1 (MT6789) AOSP android-mainline kernel build pipeline.
+# Advan X1 (MT6789) AOSP android-mainline staged kernel build pipeline.
 # Applies patches/ onto AOSP kernel/common (android-mainline), merges
-# gki_defconfig + config/advan-x1-aosp.configfrag, and builds:
+# gki_defconfig + config/advan-x1-bringup.configfrag, and builds:
 #   - Image / Image.gz
 #   - mt6789-advan-x1.dtb
-#   - In-tree =m modules + out-of-tree MT6789 ConnSys (Wi-Fi/BT/WMT) modules
+#   - Curated =m modules (and optional out-of-tree modules when enabled in later stages)
 #
 # Usage:
-#   ./scripts/build.sh             -> Full build (Image, DTB, modules, ConnSys)
-#   ./scripts/build.sh config      -> Patch + Kconfig verification only (fast)
-#   ./scripts/build.sh check       -> Fast subsystem check (drivers/clk/mediatek/)
+#   ./scripts/build.sh             -> Full build (CI only; do not run locally on-device)
+#   ./scripts/build.sh config      -> Patch + Kconfig verification only (fast, local-safe)
+#   ./scripts/build.sh check       -> Fast subsystem compile check (drivers/clk/mediatek/)
 set -euo pipefail
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
@@ -37,17 +37,21 @@ else
 fi
 cd "$WORK"
 
-echo "== Applying MT6789 / Advan X1 patch series =="
+echo "== Applying staged MT6789 / Advan X1 patch series =="
+count=0
 for p in "$REPO"/patches/*/*.patch "$REPO"/patches/*.patch; do
 	[ -e "$p" ] || continue
 	git apply --whitespace=nowarn "$p"
+	count=$((count + 1))
 done
+echo "Applied $count patches cleanly."
 
 echo "== Checking Rust toolchain availability =="
 if [ -n "${CLANG_DIR:-}" ] && [ -z "${LIBCLANG_PATH:-}" ]; then
 	LIBCLANG_SO=$(find "$CLANG_DIR" -name 'libclang.so*' 2>/dev/null | head -n 1 || true)
 	if [ -n "$LIBCLANG_SO" ]; then
-		export LIBCLANG_PATH="$(dirname "$LIBCLANG_SO")"
+		LIBCLANG_PATH="$(dirname "$LIBCLANG_SO")"
+		export LIBCLANG_PATH
 	fi
 fi
 RUST_OK=0
@@ -55,10 +59,10 @@ if make ARCH=arm64 O="$OUT" LLVM=1 rustavailable >/dev/null 2>&1; then
 	RUST_OK=1
 	echo "rust: available ($(rustc --version 2>/dev/null), $(bindgen --version 2>/dev/null))"
 else
-	echo "WARN: rust toolchain unavailable on this host; CONFIG_RUST symbols will be skipped in local config check" >&2
+	echo "WARN: rust toolchain unavailable on this host; CONFIG_RUST symbols skipped in local config check" >&2
 fi
 
-echo "== Configuring kernel (gki_defconfig + advan-x1-aosp.configfrag) =="
+echo "== Configuring kernel (gki_defconfig + advan-x1-bringup.configfrag) =="
 make ARCH=arm64 gki_defconfig O="$OUT" LLVM=1 >/dev/null
 EXTRA_FRAGS=()
 if [ -n "${EXTRA_CONFIGFRAGS:-}" ]; then
@@ -70,7 +74,7 @@ make -j"$JOBS" ARCH=arm64 O="$OUT" olddefconfig LLVM=1 >/dev/null
 
 # Verify critical config fragment symbols landed
 MISSING=0
-VERIFY_FRAGS=("$REPO/config/advan-x1-aosp.configfrag" "${EXTRA_FRAGS[@]}")
+VERIFY_FRAGS=("$REPO/config/advan-x1-bringup.configfrag" "${EXTRA_FRAGS[@]}")
 while read -r line; do
 	case "$line" in
 		CONFIG_*=y|CONFIG_*=m)
@@ -116,11 +120,18 @@ clang -E -nostdinc -undef -D__DTS__ -x assembler-with-cpp \
 "$OUT/scripts/dtc/dtc" -I dts -O dtb -o "$OUT/mt6789-advan-x1.dtb" "$PDTB"
 rm -f "$PDTB"
 
-echo "== Staging modules + out-of-tree MT6789 ConnSys modules =="
+echo "== Staging vendor_dlkm modules =="
 MOD_OUT="$OUT/vendor_dlkm/lib/modules"
 rm -rf "$OUT/vendor_dlkm"
 mkdir -p "$MOD_OUT"
 make -j"$JOBS" ARCH=arm64 O="$OUT" LLVM=1 INSTALL_MOD_PATH="$OUT/modules_install" modules_install >/dev/null
+while read -r rel; do
+	case "$rel" in ''|'#'*) continue ;; esac
+	if [ -f "$OUT/$rel" ]; then
+		cp -f "$OUT/$rel" "$MOD_OUT/"
+	fi
+done < "$REPO/config/vendor-dlkm-modules.txt"
+
 if [ -f "$REPO/drivers/connsys/Makefile" ] && [ "${BUILD_CONNSYS:-1}" = "1" ]; then
 	make -j"$JOBS" ARCH=arm64 -C "$OUT" M="$REPO/drivers/connsys" LLVM=1 modules
 	for ko in \
@@ -137,4 +148,4 @@ fi
 cp -f "$OUT/arch/arm64/boot/Image" "$OUT/Image"
 cp -f "$OUT/arch/arm64/boot/Image.gz" "$OUT/Image.gz"
 sha256sum "$OUT/Image" "$OUT/Image.gz" "$OUT/mt6789-advan-x1.dtb"
-echo "== AOSP android-mainline kernel build done =="
+echo "== AOSP android-mainline staged kernel build done =="

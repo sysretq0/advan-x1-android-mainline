@@ -1,0 +1,395 @@
+From 5b2667b9a1f77204e8d0b4db12fc207c71a25561 Mon Sep 17 00:00:00 2001
+From: sysretq0 <sysretq0@proton.me>
+Date: Sun, 29 Nov 2026 01:10:55 +0700
+Subject: [PATCH] arm64: dts: mediatek: Add MT6789 Stage 2 base device tree
+
+Add minimal Stage 2 SoC base device tree for MediaTek MT6789 (Helio G99),
+carrying only the lowest verified hardware layer from advan-x1-mainline:
+8-core SMP (6x Cortex-A55 + 2x Cortex-A76), PSCI, GICv3, 13 MHz timer,
+core clocks (apmixedsys/topckgen/infracfg_ao), PARIS pinctrl/GPIO/EINT,
+TOPRGU watchdog + reboot-mode, and UART0 serial console.
+---
+ arch/arm64/boot/dts/mediatek/mt6789.dtsi | 371 +++++++++++++++++++++++
+ 1 file changed, 371 insertions(+)
+ create mode 100644 arch/arm64/boot/dts/mediatek/mt6789.dtsi
+
+diff --git a/arch/arm64/boot/dts/mediatek/mt6789.dtsi b/arch/arm64/boot/dts/mediatek/mt6789.dtsi
+new file mode 100644
+index 0000000..8d767cd
+--- /dev/null
++++ b/arch/arm64/boot/dts/mediatek/mt6789.dtsi
+@@ -0,0 +1,371 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++/*
++ * MediaTek MT6789 (Helio G99) SoC base device tree — Stage 2 bringup.
++ *
++ * Derived verbatim from proven advan-x1-mainline (MT6789 hardware authority).
++ * Layer 1 / Stage 2 scope (lowest subsystem):
++ *   - 8-core SMP (6x Cortex-A55 + 2x Cortex-A76), PSCI 1.0, idle states
++ *   - GICv3, 13 MHz ARMv8 arch timer
++ *   - Core oscillators & clock controllers (apmixedsys, topckgen, infracfg_ao)
++ *   - PARIS pinctrl / GPIO / EINT (188 pins, 7 IOCFG banks)
++ *   - TOPRGU watchdog + syscon reboot-mode
++ *   - UART0 (0x11002000, captured by Loki-Hyp persistent LKCN console ring)
++ *
++ * Higher subsystems (PMIC/UFS -> USB -> Display/GPU -> Peripherals) are added
++ * one stage at a time per device/mainline/common/docs/BRINGUP_OVERVIEW.md.
++ */
++
++#include <dt-bindings/interrupt-controller/arm-gic.h>
++#include <dt-bindings/interrupt-controller/irq.h>
++#include <dt-bindings/clock/mt6789-clk.h>
++#include <dt-bindings/reset/mt6789-resets.h>
++#include <dt-bindings/pinctrl/mt65xx.h>
++#include <dt-bindings/pinctrl/mt6789-pinfunc.h>
++
++/ {
++	compatible = "mediatek,mt6789";
++	interrupt-parent = <&gic>;
++	#address-cells = <2>;
++	#size-cells = <2>;
++
++	aliases {
++		serial0 = &uart0;
++	};
++
++	cpus {
++		#address-cells = <1>;
++		#size-cells = <0>;
++
++		/*
++		 * 6x Cortex-A55 (MPIDR 0x0-0x5, cluster 0) and
++		 * 2x Cortex-A76 (MPIDR 0x6-0x7, cluster 1).
++		 */
++		cpu0: cpu@0 {
++			device_type = "cpu";
++			compatible = "arm,cortex-a55";
++			reg = <0x000>;
++			enable-method = "psci";
++			capacity-dmips-mhz = <383>;
++			cpu-idle-states = <&cpuoff_l &clusteroff_l &mcusysoff
++					   &system_mem &system_pll &system_bus
++					   &s2idle>;
++		};
++
++		cpu1: cpu@100 {
++			device_type = "cpu";
++			compatible = "arm,cortex-a55";
++			reg = <0x100>;
++			enable-method = "psci";
++			capacity-dmips-mhz = <383>;
++			cpu-idle-states = <&cpuoff_l &clusteroff_l &mcusysoff
++					   &system_mem &system_pll &system_bus
++					   &s2idle>;
++		};
++
++		cpu2: cpu@200 {
++			device_type = "cpu";
++			compatible = "arm,cortex-a55";
++			reg = <0x200>;
++			enable-method = "psci";
++			capacity-dmips-mhz = <383>;
++			cpu-idle-states = <&cpuoff_l &clusteroff_l &mcusysoff
++					   &system_mem &system_pll &system_bus
++					   &s2idle>;
++		};
++
++		cpu3: cpu@300 {
++			device_type = "cpu";
++			compatible = "arm,cortex-a55";
++			reg = <0x300>;
++			enable-method = "psci";
++			capacity-dmips-mhz = <383>;
++			cpu-idle-states = <&cpuoff_l &clusteroff_l &mcusysoff
++					   &system_mem &system_pll &system_bus
++					   &s2idle>;
++		};
++
++		cpu4: cpu@400 {
++			device_type = "cpu";
++			compatible = "arm,cortex-a55";
++			reg = <0x400>;
++			enable-method = "psci";
++			capacity-dmips-mhz = <383>;
++			cpu-idle-states = <&cpuoff_l &clusteroff_l &mcusysoff
++					   &system_mem &system_pll &system_bus
++					   &s2idle>;
++		};
++
++		cpu5: cpu@500 {
++			device_type = "cpu";
++			compatible = "arm,cortex-a55";
++			reg = <0x500>;
++			enable-method = "psci";
++			capacity-dmips-mhz = <383>;
++			cpu-idle-states = <&cpuoff_l &clusteroff_l &mcusysoff
++					   &system_mem &system_pll &system_bus
++					   &s2idle>;
++		};
++
++		cpu6: cpu@600 {
++			device_type = "cpu";
++			compatible = "arm,cortex-a76";
++			reg = <0x600>;
++			enable-method = "psci";
++			capacity-dmips-mhz = <1024>;
++			cpu-idle-states = <&cpuoff_b &clusteroff_b &mcusysoff
++					   &system_mem &system_pll &system_bus
++					   &s2idle>;
++		};
++
++		cpu7: cpu@700 {
++			device_type = "cpu";
++			compatible = "arm,cortex-a76";
++			reg = <0x700>;
++			enable-method = "psci";
++			capacity-dmips-mhz = <1024>;
++			cpu-idle-states = <&cpuoff_b &clusteroff_b &mcusysoff
++					   &system_mem &system_pll &system_bus
++					   &s2idle>;
++		};
++
++		cpu-map {
++			cluster0 {
++				core0 { cpu = <&cpu0>; };
++				core1 { cpu = <&cpu1>; };
++				core2 { cpu = <&cpu2>; };
++				core3 { cpu = <&cpu3>; };
++				core4 { cpu = <&cpu4>; };
++				core5 { cpu = <&cpu5>; };
++			};
++
++			cluster1 {
++				core0 { cpu = <&cpu6>; };
++				core1 { cpu = <&cpu7>; };
++			};
++		};
++
++		idle-states {
++			entry-method = "psci";
++
++			cpuoff_l: cpu-off-l {
++				compatible = "arm,idle-state";
++				arm,psci-suspend-param = <0x00010001>;
++				local-timer-stop;
++				entry-latency-us = <50>;
++				exit-latency-us = <100>;
++				min-residency-us = <1600>;
++			};
++
++			cpuoff_b: cpu-off-b {
++				compatible = "arm,idle-state";
++				arm,psci-suspend-param = <0x00010002>;
++				local-timer-stop;
++				entry-latency-us = <50>;
++				exit-latency-us = <100>;
++				min-residency-us = <1400>;
++			};
++
++			clusteroff_l: cluster-off-l {
++				compatible = "arm,idle-state";
++				arm,psci-suspend-param = <0x01010101>;
++				local-timer-stop;
++				entry-latency-us = <100>;
++				exit-latency-us = <250>;
++				min-residency-us = <2100>;
++			};
++
++			clusteroff_b: cluster-off-b {
++				compatible = "arm,idle-state";
++				arm,psci-suspend-param = <0x01010102>;
++				local-timer-stop;
++				entry-latency-us = <100>;
++				exit-latency-us = <250>;
++				min-residency-us = <1900>;
++			};
++
++			mcusysoff: cluster-mcusys-off {
++				compatible = "arm,idle-state";
++				arm,psci-suspend-param = <0x01010701>;
++				local-timer-stop;
++				entry-latency-us = <450>;
++				exit-latency-us = <600>;
++				min-residency-us = <4000>;
++			};
++
++			system_mem: cluster-system-mem {
++				compatible = "arm,idle-state";
++				arm,psci-suspend-param = <0x01010f01>;
++				local-timer-stop;
++				entry-latency-us = <700>;
++				exit-latency-us = <850>;
++				min-residency-us = <4000>;
++			};
++
++			system_pll: cluster-system-pll {
++				compatible = "arm,idle-state";
++				arm,psci-suspend-param = <0x01010f02>;
++				local-timer-stop;
++				entry-latency-us = <800>;
++				exit-latency-us = <950>;
++				min-residency-us = <4000>;
++			};
++
++			system_bus: cluster-system-bus {
++				compatible = "arm,idle-state";
++				arm,psci-suspend-param = <0x01010f03>;
++				local-timer-stop;
++				entry-latency-us = <1300>;
++				exit-latency-us = <2800>;
++				min-residency-us = <4000>;
++			};
++
++			s2idle: cluster-s2idle {
++				compatible = "arm,idle-state";
++				arm,psci-suspend-param = <0x01011f01>;
++				local-timer-stop;
++				entry-latency-us = <10000>;
++				exit-latency-us = <10000>;
++				min-residency-us = <0xffffffff>;
++			};
++		};
++	};
++
++	psci {
++		compatible = "arm,psci-1.0", "arm,psci-0.2";
++		method = "smc";
++	};
++
++	timer {
++		compatible = "arm,armv8-timer";
++		interrupt-parent = <&gic>;
++		interrupts = <GIC_PPI 13 (GIC_CPU_MASK_SIMPLE(8) | IRQ_TYPE_LEVEL_LOW)>,
++			     <GIC_PPI 14 (GIC_CPU_MASK_SIMPLE(8) | IRQ_TYPE_LEVEL_LOW)>,
++			     <GIC_PPI 11 (GIC_CPU_MASK_SIMPLE(8) | IRQ_TYPE_LEVEL_LOW)>,
++			     <GIC_PPI 10 (GIC_CPU_MASK_SIMPLE(8) | IRQ_TYPE_LEVEL_LOW)>;
++		/* LK leaves the counter at 13 MHz. */
++		clock-frequency = <13000000>;
++	};
++
++	clk13m: fixed-factor-clock-13m {
++		compatible = "fixed-factor-clock";
++		#clock-cells = <0>;
++		clocks = <&clk26m>;
++		clock-div = <2>;
++		clock-mult = <1>;
++		clock-output-names = "clk13m";
++	};
++
++	clk26m: oscillator-26m {
++		compatible = "fixed-clock";
++		#clock-cells = <0>;
++		clock-frequency = <26000000>;
++		clock-output-names = "clk26m";
++	};
++
++	clk32k: oscillator-32k {
++		compatible = "fixed-clock";
++		#clock-cells = <0>;
++		clock-frequency = <32768>;
++		clock-output-names = "clk32k";
++	};
++
++	ulposc: oscillator-ulposc {
++		compatible = "fixed-clock";
++		#clock-cells = <0>;
++		clock-frequency = <260000000>;
++		clock-output-names = "ulposc";
++	};
++
++	soc: soc {
++		compatible = "simple-bus";
++		#address-cells = <2>;
++		#size-cells = <2>;
++		ranges;
++
++		gic: interrupt-controller@c000000 {
++			compatible = "arm,gic-v3";
++			#interrupt-cells = <3>;
++			#address-cells = <2>;
++			#size-cells = <2>;
++			interrupt-controller;
++			reg = <0x00 0x0c000000 0x00 0x00040000>, /* GICD */
++			      <0x00 0x0c040000 0x00 0x00200000>; /* GICR */
++			interrupts = <GIC_PPI 9 (GIC_CPU_MASK_SIMPLE(8) | IRQ_TYPE_LEVEL_HIGH)>;
++		};
++
++		topckgen: clock-controller@10000000 {
++			compatible = "mediatek,mt6789-topckgen", "syscon";
++			reg = <0x00 0x10000000 0x00 0x1000>;
++			#clock-cells = <1>;
++		};
++
++		infracfg_ao: clock-controller@10001000 {
++			compatible = "mediatek,mt6789-infracfg_ao", "syscon";
++			reg = <0x00 0x10001000 0x00 0x1000>;
++			#clock-cells = <1>;
++			#reset-cells = <1>;
++		};
++
++		pio: pinctrl@10005000 {
++			compatible = "mediatek,mt6789-pinctrl";
++			reg = <0x00 0x10005000 0x00 0x1000>,
++			      <0x00 0x11c30000 0x00 0x1000>,
++			      <0x00 0x11d10000 0x00 0x1000>,
++			      <0x00 0x11d40000 0x00 0x1000>,
++			      <0x00 0x11e20000 0x00 0x1000>,
++			      <0x00 0x11e60000 0x00 0x1000>,
++			      <0x00 0x11ea0000 0x00 0x1000>,
++			      <0x00 0x1000b000 0x00 0x1000>;
++			reg-names = "gpio",
++				    "iocfg_rb",
++				    "iocfg_bm",
++				    "iocfg_br",
++				    "iocfg_lm",
++				    "iocfg_bl",
++				    "iocfg_rt",
++				    "eint";
++			gpio-controller;
++			#gpio-cells = <2>;
++			gpio-ranges = <&pio 0 0 188>;
++			interrupt-controller;
++			#interrupt-cells = <2>;
++			interrupts = <GIC_SPI 244 IRQ_TYPE_LEVEL_HIGH>;
++		};
++
++		watchdog: watchdog@10007000 {
++			compatible = "mediatek,mt6789-wdt", "mediatek,mt6589-wdt",
++				     "syscon", "simple-mfd";
++			reg = <0x00 0x10007000 0x00 0x100>;
++			#reset-cells = <1>;
++
++			reboot-mode {
++				compatible = "syscon-reboot-mode";
++				offset = <0x24>;
++				mask = <0x0f>;
++				mode-charger = <0x01>;
++				mode-recovery = <0x02>;
++				mode-bootloader = <0x03>;
++				mode-dm-verity-dev-corrupt = <0x04>;
++				mode-kpoc = <0x05>;
++				mode-ddr-reserve = <0x06>;
++				mode-meta = <0x07>;
++				mode-rpmbpk = <0x08>;
++			};
++		};
++
++		apmixedsys: clock-controller@1000c000 {
++			compatible = "mediatek,mt6789-apmixedsys", "syscon";
++			reg = <0x00 0x1000c000 0x00 0x1000>;
++			#clock-cells = <1>;
++		};
++
++		uart0: serial@11002000 {
++			compatible = "mediatek,mt6577-uart";
++			reg = <0x00 0x11002000 0x00 0x1000>;
++			interrupts = <GIC_SPI 141 IRQ_TYPE_LEVEL_HIGH>;
++			clocks = <&clk26m>, <&infracfg_ao CLK_IFRAO_UART0>;
++			clock-names = "baud", "bus";
++			status = "disabled";
++		};
++	};
++};
+-- 
+2.55.0
+

@@ -1,0 +1,54 @@
+# Advan X1 (MT6789) — Stage 2 minimal bringup kernel config fragment
+# Base: arch/arm64/configs/gki_defconfig (AOSP kernel/common android-mainline).
+#
+# Follow device/mainline/common/docs/KERNEL.md:
+# Keep this fragment strictly scoped to the active bringup stage.
+# Current stage: Stage 2 (Kernel boots -> serial console + pstore/ramoops).
+
+# Android GKI Rust core (already =y in gki_defconfig; asserted explicitly)
+CONFIG_RUST=y
+CONFIG_RUST_FW_LOADER_ABSTRACTIONS=y
+CONFIG_ASHMEM=y
+CONFIG_ASHMEM_RUST=y
+CONFIG_ANDROID_BINDER_IPC_RUST=y
+
+# Bringup build speed & debuggability (KERNEL_CHOICE.md: drop hardening during early boot)
+CONFIG_DEBUG_INFO_NONE=y
+CONFIG_DEBUG_INFO_BTF=n
+CONFIG_CFI=n
+CONFIG_MODVERSIONS=n
+CONFIG_MODULE_SIG=n
+CONFIG_WARN_CONTEXT_ANALYSIS=n
+CONFIG_WERROR=n
+
+# Restrict SoC family to MediaTek
+CONFIG_ARCH_MEDIATEK=y
+CONFIG_ARCH_SUNXI=n
+CONFIG_ARCH_HISI=n
+CONFIG_ARCH_QCOM=n
+CONFIG_ARCH_TEGRA=n
+
+# Stage 2: Core MT6789 clocks & pinctrl (lowest SoC layer)
+CONFIG_COMMON_CLK_MT6789=y
+CONFIG_PINCTRL_MT6789=y
+
+# Stage 2: UART0 serial console (gki_defconfig sets RUNTIME_UARTS=0!)
+CONFIG_SERIAL_8250=y
+CONFIG_SERIAL_8250_CONSOLE=y
+CONFIG_SERIAL_8250_MT6577=y
+CONFIG_SERIAL_8250_RUNTIME_UARTS=4
+CONFIG_SERIAL_EARLYCON=y
+CONFIG_SERIAL_CORE_CONSOLE=y
+
+# Stage 2: TOPRGU watchdog & reboot-mode
+CONFIG_WATCHDOG=y
+CONFIG_MEDIATEK_WATCHDOG=y
+CONFIG_POWER_RESET_SYSCON=y
+CONFIG_SYSCON_REBOOT_MODE=y
+
+# Stage 2: Pstore / ramoops crash log preservation
+CONFIG_PSTORE=y
+CONFIG_PSTORE_RAM=y
+CONFIG_PSTORE_CONSOLE=y
+CONFIG_PSTORE_PMSG=y
+CONFIG_PRINTK_TIME=y
