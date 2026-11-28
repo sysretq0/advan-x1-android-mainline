@@ -1,15 +1,14 @@
-From 0852c68b32643bef80336299d057308e47005127 Mon Sep 17 00:00:00 2001
+From 4191f93e51daab0f55edd2282ee6f72b893e79ca Mon Sep 17 00:00:00 2001
 From: sysretq0 <sysretq0@proton.me>
-Date: Sun, 29 Nov 2026 03:25:20 +0700
-Subject: [PATCH 3/3] arm64: dts: mediatek: Add Advan X1 Stage 5a board device
+Date: Sun, 29 Nov 2026 04:24:43 +0700
+Subject: [PATCH 3/3] arm64: dts: mediatek: Add Advan X1 Stage 5b board device
  tree
 
-Enable i2c6 with TPS65132 LCD bias, disp_pwm0 backlight, mipi_tx0 PHY,
-and dsi0 with Chipone ICNL9922C 1080x2460@120Hz DSC 1.1 panel.
+Enable Mali-G57 MC2 GPU (&gpu) with mt6366_vgpu_reg supply.
 ---
  arch/arm64/boot/dts/mediatek/Makefile         |   1 +
- .../boot/dts/mediatek/mt6789-advan-x1.dts     | 721 ++++++++++++++++++
- 2 files changed, 722 insertions(+)
+ .../boot/dts/mediatek/mt6789-advan-x1.dts     | 727 ++++++++++++++++++
+ 2 files changed, 728 insertions(+)
  create mode 100644 arch/arm64/boot/dts/mediatek/mt6789-advan-x1.dts
 
 diff --git a/arch/arm64/boot/dts/mediatek/Makefile b/arch/arm64/boot/dts/mediatek/Makefile
@@ -26,19 +25,20 @@ index a86fb31..cadf387 100644
  dtb-$(CONFIG_ARCH_MEDIATEK) += mt6797-evb.dtb
 diff --git a/arch/arm64/boot/dts/mediatek/mt6789-advan-x1.dts b/arch/arm64/boot/dts/mediatek/mt6789-advan-x1.dts
 new file mode 100644
-index 0000000..55408a1
+index 0000000..458cb98
 --- /dev/null
 +++ b/arch/arm64/boot/dts/mediatek/mt6789-advan-x1.dts
-@@ -0,0 +1,721 @@
+@@ -0,0 +1,727 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +/*
-+ * Device Tree Source for the Advan X1 smartphone (MediaTek MT6789) — Stage 5a bringup.
++ * Device Tree Source for the Advan X1 smartphone (MediaTek MT6789) — Stage 5b bringup.
 + *
 + * Derived verbatim from proven advan-x1-mainline. Preserves all 31 verified
 + * stock LK/EMI-MPU no-map memory carveouts and ramoops@48090000, Stage 3
-+ * SCPSYS/PMIC/UFS, Stage 4 IMP-I2C5/RT1711H/USB2/MUSB, plus Stage 5a
++ * SCPSYS/PMIC/UFS, Stage 4 IMP-I2C5/RT1711H/USB2/MUSB, Stage 5a
 + * MMSYS/MUTEX/SMI/IOMMU, mediatek-drm + DSC 1.1, Chipone ICNL9922C panel,
-+ * DISP PWM0 backlight, and TPS65132 LCD bias on I2C6.
++ * DISP PWM0 backlight, TPS65132 LCD bias on I2C6, plus Stage 5b Mali-G57
++ * MC2 GPU (Panfrost + MFGCFG + VGPU supply).
 + */
 +
 +/dts-v1/;
@@ -311,6 +311,11 @@ index 0000000..55408a1
 +			};
 +		};
 +	};
++};
++
++&gpu {
++	mali-supply = <&mt6366_vgpu_reg>;
++	status = "okay";
 +};
 +
 +&mfg0 {

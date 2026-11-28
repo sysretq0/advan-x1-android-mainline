@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 /*
- * Device Tree Source for the Advan X1 smartphone (MediaTek MT6789) — Stage 5a bringup.
+ * Device Tree Source for the Advan X1 smartphone (MediaTek MT6789) — Stage 5b bringup.
  *
  * Derived verbatim from proven advan-x1-mainline. Preserves all 31 verified
  * stock LK/EMI-MPU no-map memory carveouts and ramoops@48090000, Stage 3
- * SCPSYS/PMIC/UFS, Stage 4 IMP-I2C5/RT1711H/USB2/MUSB, plus Stage 5a
+ * SCPSYS/PMIC/UFS, Stage 4 IMP-I2C5/RT1711H/USB2/MUSB, Stage 5a
  * MMSYS/MUTEX/SMI/IOMMU, mediatek-drm + DSC 1.1, Chipone ICNL9922C panel,
- * DISP PWM0 backlight, and TPS65132 LCD bias on I2C6.
+ * DISP PWM0 backlight, TPS65132 LCD bias on I2C6, plus Stage 5b Mali-G57
+ * MC2 GPU (Panfrost + MFGCFG + VGPU supply).
  */
 
 /dts-v1/;
@@ -279,6 +280,11 @@
 			};
 		};
 	};
+};
+
+&gpu {
+	mali-supply = <&mt6366_vgpu_reg>;
+	status = "okay";
 };
 
 &mfg0 {
