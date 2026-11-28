@@ -1,0 +1,4 @@
+# Optional debug fragment: enable /dev/mem for Loki EL2/EL3 ring inspection
+CONFIG_DEVMEM=y
+CONFIG_STRICT_DEVMEM=n
+CONFIG_IO_STRICT_DEVMEM=n

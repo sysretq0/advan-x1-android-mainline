@@ -1,0 +1,16 @@
+build/
+build-*/
+toolchain/
+dist/
+*.itb
+*.img
+*.dtb
+*.tar.xz
+*.ko
+*.o
+*.cmd
+*.mod*
+modules.order
+Module.symvers
+__pycache__/
+.DS_Store

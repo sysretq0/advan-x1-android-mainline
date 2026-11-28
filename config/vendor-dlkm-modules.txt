@@ -1,0 +1,31 @@
+# Curated in-tree + out-of-tree AOSP vendor_dlkm / vendor_boot modules for Advan X1 (MT6789)
+# Built and staged by scripts/build.sh and GitHub Actions CI.
+
+# GPU & Touchscreen
+drivers/gpu/drm/panfrost/panfrost.ko
+drivers/input/touchscreen/chipone_icnl9922c.ko
+drivers/input/misc/regulator-haptic.ko
+
+# Audio (MT6789 AFE + MT6366/MT6358 + FS1599 + ACCDET)
+sound/soc/codecs/snd-soc-mt6358.ko
+sound/soc/codecs/snd-soc-mt6358-accdet.ko
+sound/soc/codecs/snd-soc-fs1599.ko
+sound/soc/mediatek/common/snd-soc-mtk-common.ko
+sound/soc/mediatek/mt8186/snd-soc-mt8186-afe.ko
+sound/soc/mediatek/mt6789/snd-soc-mt6789-mt6366.ko
+
+# Media (JPEG encoder + stateless H.264 VDEC)
+drivers/media/platform/mediatek/jpeg/mtk_jpeg.ko
+drivers/media/v4l2-core/v4l2-h264.ko
+drivers/media/platform/mediatek/vcodec/mt6789/mtk-vdec-mt6789.ko
+
+# Wireless core & NFC
+net/wireless/cfg80211.ko
+net/mac80211/mac80211.ko
+net/bluetooth/bluetooth.ko
+net/nfc/nci/nci.ko
+drivers/nfc/st-nci/st-nci.ko
+drivers/nfc/st-nci/st-nci_i2c.ko
+
+# ZRAM
+drivers/block/zram/zram.ko
