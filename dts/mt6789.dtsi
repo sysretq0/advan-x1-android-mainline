@@ -1,18 +1,19 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 /*
- * MediaTek MT6789 (Helio G99) SoC base device tree — Stage 2 bringup.
+ * MediaTek MT6789 (Helio G99) SoC base device tree — Stage 3 bringup.
  *
  * Derived verbatim from proven advan-x1-mainline (MT6789 hardware authority).
- * Layer 1 / Stage 2 scope (lowest subsystem):
+ * Stage 2 (verified on hardware):
  *   - 8-core SMP (6x Cortex-A55 + 2x Cortex-A76), PSCI 1.0, idle states
  *   - GICv3, 13 MHz ARMv8 arch timer
  *   - Core oscillators & clock controllers (apmixedsys, topckgen, infracfg_ao)
  *   - PARIS pinctrl / GPIO / EINT (188 pins, 7 IOCFG banks)
  *   - TOPRGU watchdog + syscon reboot-mode
- *   - UART0 (0x11002000, captured by Loki-Hyp persistent LKCN console ring)
- *
- * Higher subsystems (PMIC/UFS -> USB -> Display/GPU -> Peripherals) are added
- * one stage at a time per device/mainline/common/docs/BRINGUP_OVERVIEW.md.
+ *   - UART0 (0x11002000)
+ * Stage 3 (active):
+ *   - SCPSYS power domain controller (core non-MM domains)
+ *   - PMIC wrapper (pwrap@10026000)
+ *   - UFS 2.2 host controller (ufshci@11270000)
  */
 
 #include <dt-bindings/interrupt-controller/arm-gic.h>
@@ -21,6 +22,7 @@
 #include <dt-bindings/reset/mt6789-resets.h>
 #include <dt-bindings/pinctrl/mt65xx.h>
 #include <dt-bindings/pinctrl/mt6789-pinfunc.h>
+#include <dt-bindings/power/mt6789-power.h>
 
 / {
 	compatible = "mediatek,mt6789";
@@ -306,6 +308,71 @@
 			#reset-cells = <1>;
 		};
 
+		scpsys: syscon@10006000 {
+			compatible = "mediatek,mt6789-scpsys", "syscon", "simple-mfd";
+			reg = <0x00 0x10006000 0x00 0x1000>;
+
+			/* System Power Manager (Stage 3 core domains; MM domains added in Stage 5a) */
+			spm: power-controller {
+				compatible = "mediatek,mt6789-power-controller";
+				#address-cells = <1>;
+				#size-cells = <0>;
+				#power-domain-cells = <1>;
+
+				md: power-domain@0 {
+					reg = <MT6789_POWER_DOMAIN_MD>;
+					mediatek,infracfg = <&infracfg_ao>;
+					#power-domain-cells = <0>;
+				};
+
+				conn: power-domain@1 {
+					reg = <MT6789_POWER_DOMAIN_CONN>;
+					mediatek,infracfg = <&infracfg_ao>;
+					#power-domain-cells = <0>;
+				};
+
+				mfg0: power-domain@2 {
+					reg = <MT6789_POWER_DOMAIN_MFG0>;
+					clocks = <&topckgen CLK_TOP_MFG_PLL_SEL>,
+						 <&topckgen CLK_TOP_MFG_REF_SEL>;
+					clock-names = "mfg", "alt";
+					#address-cells = <1>;
+					#size-cells = <0>;
+					#power-domain-cells = <1>;
+
+					mfg1: power-domain@3 {
+						reg = <MT6789_POWER_DOMAIN_MFG1>;
+						mediatek,infracfg = <&infracfg_ao>;
+						#address-cells = <1>;
+						#size-cells = <0>;
+						#power-domain-cells = <1>;
+
+						mfg2: power-domain@4 {
+							reg = <MT6789_POWER_DOMAIN_MFG2>;
+							#power-domain-cells = <0>;
+						};
+
+						mfg3: power-domain@5 {
+							reg = <MT6789_POWER_DOMAIN_MFG3>;
+							#power-domain-cells = <0>;
+						};
+					};
+				};
+
+				power-domain@11 {
+					reg = <MT6789_POWER_DOMAIN_AUDIO>;
+					clocks = <&topckgen CLK_TOP_AUD_INTBUS_SEL>,
+						 <&infracfg_ao CLK_IFRAO_AUDIO_26M_BCLK>,
+						 <&infracfg_ao CLK_IFRAO_AUDIO>;
+					clock-names = "audio",
+						      "subsys-audio-0",
+						      "subsys-audio-1";
+					mediatek,infracfg = <&infracfg_ao>;
+					#power-domain-cells = <0>;
+				};
+			};
+		};
+
 		pio: pinctrl@10005000 {
 			compatible = "mediatek,mt6789-pinctrl";
 			reg = <0x00 0x10005000 0x00 0x1000>,
@@ -359,12 +426,47 @@
 			#clock-cells = <1>;
 		};
 
+		pwrap: pwrap@10026000 {
+			compatible = "mediatek,mt6789-pwrap", "syscon";
+			reg = <0x00 0x10026000 0x00 0x1000>;
+			reg-names = "pwrap";
+			interrupts = <GIC_SPI 252 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&infracfg_ao CLK_IFRAO_PMIC_AP>,
+				 <&infracfg_ao CLK_IFRAO_PMIC_TMR>;
+			clock-names = "spi", "wrap";
+			status = "disabled";
+		};
+
 		uart0: serial@11002000 {
 			compatible = "mediatek,mt6577-uart";
 			reg = <0x00 0x11002000 0x00 0x1000>;
 			interrupts = <GIC_SPI 141 IRQ_TYPE_LEVEL_HIGH>;
 			clocks = <&clk26m>, <&infracfg_ao CLK_IFRAO_UART0>;
 			clock-names = "baud", "bus";
+			status = "disabled";
+		};
+
+		ufshci: ufshci@11270000 {
+			compatible = "mediatek,mt6789-ufshci", "mediatek,mt8183-ufshci";
+			reg = <0x00 0x11270000 0x00 0x2300>;
+			interrupts = <GIC_SPI 137 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&infracfg_ao CLK_IFRAO_UFS>,
+				 <&infracfg_ao CLK_IFRAO_UFS_SAP_BCLK>,
+				 <&infracfg_ao CLK_IFRAO_UNIPRO_TICK>,
+				 <&infracfg_ao CLK_IFRAO_UNIPRO_SYSCLK>,
+				 <&infracfg_ao CLK_IFRAO_UFS_AES>,
+				 <&topckgen CLK_TOP_AES_UFSFDE_SEL>,
+				 <&topckgen CLK_TOP_UFS_SEL>;
+			clock-names = "ufs", "ufs_mp", "unipro_tick",
+				      "unipro_sys", "ufs_aes",
+				      "ufsfde_ck", "ufs_ck";
+			freq-table-hz = <0 0>, <0 0>, <0 0>, <0 0>, <0 0>,
+					<0 0>, <0 0>;
+			resets = <&infracfg_ao MT6789_INFRA_RST1_UFS_SWRST>,
+				 <&infracfg_ao MT6789_INFRA_RST2_UFS_UNIPRO_SWRST>,
+				 <&infracfg_ao MT6789_INFRA_RST3_UFS_AES_SWRST>;
+			reset-names = "hci_rst", "unipro_rst", "crypto_rst";
+			mediatek,ufs-disable-mcq;
 			status = "disabled";
 		};
 	};

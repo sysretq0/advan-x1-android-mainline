@@ -1,9 +1,9 @@
-# Advan X1 (MT6789) — Stage 2 minimal bringup kernel config fragment
+# Advan X1 (MT6789) — Stage 3 minimal bringup kernel config fragment
 # Base: arch/arm64/configs/gki_defconfig (AOSP kernel/common android-mainline).
 #
 # Follow device/mainline/common/docs/KERNEL.md:
 # Keep this fragment strictly scoped to the active bringup stage.
-# Current stage: Stage 2 (Kernel boots -> serial console + pstore/ramoops).
+# Current stage: Stage 3 (SCPSYS + MT6366 PMIC + UFS 2.2 + inline crypto + init).
 
 # Android GKI Rust core (already =y in gki_defconfig; asserted explicitly)
 CONFIG_RUST=y
@@ -52,3 +52,20 @@ CONFIG_PSTORE_RAM=y
 CONFIG_PSTORE_CONSOLE=y
 CONFIG_PSTORE_PMSG=y
 CONFIG_PRINTK_TIME=y
+
+# Stage 3: SCPSYS power domains & MT6366/MT6358 PMIC (regulators, RTC, keys)
+CONFIG_MTK_SCPSYS_PM_DOMAINS=y
+CONFIG_MTK_PMIC_WRAP=y
+CONFIG_MFD_MT6397=y
+CONFIG_REGULATOR_MT6358=y
+CONFIG_MTK_REGULATOR_COUPLER=y
+CONFIG_RTC_DRV_MT6397=y
+CONFIG_KEYBOARD_MTK_PMIC=y
+
+# Stage 3: UFS 2.2 storage + inline encryption fallback + dm-snapshot
+CONFIG_SCSI_UFS_MEDIATEK=y
+CONFIG_PHY_MTK_UFS=y
+CONFIG_SCSI_UFS_CRYPTO=y
+CONFIG_BLK_INLINE_ENCRYPTION=y
+CONFIG_BLK_INLINE_ENCRYPTION_FALLBACK=y
+CONFIG_DM_SNAPSHOT=y
