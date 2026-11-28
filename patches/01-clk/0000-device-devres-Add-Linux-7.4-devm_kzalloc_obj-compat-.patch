@@ -1,0 +1,42 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: sysretq0 <sysretq0@proton.me>
+Date: Sat, 28 Nov 2026 17:25:00 +0700
+Subject: [PATCH] device/devres: Add Linux 7.4 devm_kzalloc_obj(s) compat
+ helpers
+
+AOSP android-mainline (Linux 7.3.0) predates the Linux 7.4 typed
+devm_kzalloc_obj() / devm_kzalloc_objs() wrappers used by the
+advan-x1-mainline driver series. Provide minimal header-only compat
+macros guarded by #ifndef so the MT6789 driver patches stay aligned
+with upstream mainline and this patch can be dropped once
+android-mainline merges Linux 7.4.
+
+Signed-off-by: sysretq0 <sysretq0@proton.me>
+---
+ include/linux/device/devres.h | 10 ++++++++++
+ 1 file changed, 10 insertions(+)
+
+diff --git a/include/linux/device/devres.h b/include/linux/device/devres.h
+index 000000000..000000000 100644
+--- a/include/linux/device/devres.h
++++ b/include/linux/device/devres.h
+@@ -61,7 +61,17 @@ static inline void *devm_kmalloc_array(struct device *dev, size_t n, size_t size
+ static inline void *devm_kcalloc(struct device *dev, size_t n, size_t size, gfp_t flags)
+ {
+ 	return devm_kmalloc_array(dev, n, size, flags | __GFP_ZERO);
+ }
++#ifndef devm_kzalloc_obj
++#define devm_kzalloc_obj(dev, var, ...)					\
++	((typeof(var) *)devm_kzalloc((dev), sizeof(var),		\
++				     GFP_KERNEL __VA_OPT__(& 0 | (__VA_ARGS__))))
++#endif
++#ifndef devm_kzalloc_objs
++#define devm_kzalloc_objs(dev, var, count, ...)				\
++	((typeof(var) *)devm_kcalloc((dev), (count), sizeof(var),	\
++				     GFP_KERNEL __VA_OPT__(& 0 | (__VA_ARGS__))))
++#endif
+ static inline __realloc_size(3, 4) void * __must_check
+ devm_krealloc_array(struct device *dev, void *p, size_t new_n, size_t new_size, gfp_t flags)
+ {
+-- 
+2.47.0
