@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 /*
- * Device Tree Source for the Advan X1 smartphone (MediaTek MT6789) — Stage 3 bringup.
+ * Device Tree Source for the Advan X1 smartphone (MediaTek MT6789) — Stage 4 bringup.
  *
  * Derived verbatim from proven advan-x1-mainline. Preserves all 31 verified
- * stock LK/EMI-MPU no-map memory carveouts and ramoops@48090000, plus Stage 3
- * SCPSYS power domains, MT6366 PMIC (regulators, RTC, keys), and UFS 2.2.
+ * stock LK/EMI-MPU no-map memory carveouts and ramoops@48090000, Stage 3
+ * SCPSYS power domains, MT6366 PMIC (regulators, RTC, keys), and UFS 2.2,
+ * plus Stage 4 IMP-I2C5, RT1711H Type-C TCPC, USB2 T-PHY, and MUSB dual-role.
  */
 
 /dts-v1/;
 
 #include <dt-bindings/input/input.h>
 #include <dt-bindings/regulator/mediatek,mt6397-regulator.h>
+#include <dt-bindings/usb/pd.h>
 #include "mt6789.dtsi"
 
 / {
@@ -215,6 +217,75 @@
 &ufshci {
 	vcc-supply = <&mt6366_vemc_reg>;
 	status = "okay";
+};
+
+&u2phy0 {
+	status = "okay";
+};
+
+&usb0 {
+	dr_mode = "otg";
+	usb-role-switch;
+	status = "okay";
+
+	port {
+		usb0_ep: endpoint {
+			remote-endpoint = <&usb_c_ep>;
+		};
+	};
+};
+
+&i2c5 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&i2c5_pins>;
+	clock-frequency = <400000>;
+	status = "okay";
+
+	tcpc: tcpc@4e {
+		compatible = "richtek,rt1711h";
+		reg = <0x4e>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&tcpc_pins>;
+		interrupt-parent = <&pio>;
+		interrupts = <13 IRQ_TYPE_LEVEL_LOW>;
+		wakeup-source;
+
+		connector {
+			compatible = "usb-c-connector";
+			label = "USB-C";
+			power-role = "dual";
+			data-role = "dual";
+			try-power-role = "sink";
+			source-pdos = <PDO_FIXED(5000, 1000, PDO_FIXED_USB_COMM)>;
+			sink-pdos = <PDO_FIXED(5000, 3000, PDO_FIXED_USB_COMM)
+				     PDO_FIXED(9000, 2000, PDO_FIXED_USB_COMM)>;
+			op-sink-microwatt = <18000000>;
+
+			port {
+				usb_c_ep: endpoint {
+					remote-endpoint = <&usb0_ep>;
+				};
+			};
+		};
+	};
+};
+
+&mfg0 {
+	domain-supply = <&mt6366_vsram_gpu_reg>;
+};
+
+&mfg1 {
+	domain-supply = <&mt6366_vgpu_reg>;
+};
+
+&pio {
+	tcpc_pins: tcpc-default-pins {
+		pins-irq {
+			pinmux = <PINMUX_GPIO13__FUNC_GPIO13>;
+			input-enable;
+			bias-pull-up;
+		};
+	};
 };
 
 &pwrap {
