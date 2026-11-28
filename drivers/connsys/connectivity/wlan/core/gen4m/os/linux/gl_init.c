@@ -741,6 +741,7 @@ static struct cfg80211_ops mtk_wlan_ops = {
 #endif
 };
 #else /* CFG_ENABLE_UNIFY_WIPHY */
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 4, 0)
 static int _q25_cfg_add_key(struct wiphy *wiphy, struct wireless_dev *wdev,
 			    int link_id, u8 key_index,
 			    enum nl80211_key_type key_type,
@@ -770,6 +771,32 @@ static int _q25_cfg_del_key(struct wiphy *wiphy, struct wireless_dev *wdev,
 	return mtk_cfg_del_key(wiphy, wdev->netdev, key_index,
 			       key_type == NL80211_KEYTYPE_PAIRWISE, mac_addr);
 }
+#else
+static int _q25_cfg_add_key(struct wiphy *wiphy, struct wireless_dev *wdev,
+			    int link_id, u8 key_index, bool pairwise,
+			    const u8 *mac_addr, struct key_params *params)
+{
+	return mtk_cfg_add_key(wiphy, wdev->netdev, key_index, pairwise,
+			       mac_addr, params);
+}
+
+static int _q25_cfg_get_key(struct wiphy *wiphy, struct wireless_dev *wdev,
+			    int link_id, u8 key_index, bool pairwise,
+			    const u8 *mac_addr, void *cookie,
+			    void (*callback)(void *cookie, struct key_params *))
+{
+	return mtk_cfg_get_key(wiphy, wdev->netdev, key_index, pairwise,
+			       mac_addr, cookie, callback);
+}
+
+static int _q25_cfg_del_key(struct wiphy *wiphy, struct wireless_dev *wdev,
+			    int link_id, u8 key_index, bool pairwise,
+			    const u8 *mac_addr)
+{
+	return mtk_cfg_del_key(wiphy, wdev->netdev, key_index, pairwise,
+			       mac_addr);
+}
+#endif
 
 static int _q25_cfg_set_default_mgmt_key(struct wiphy *wiphy,
 					 struct wireless_dev *wdev,
@@ -822,6 +849,7 @@ static int _q25_cfg_del_station(struct wiphy *wiphy, struct wireless_dev *wdev,
 	return mtk_cfg_del_station(wiphy, wdev->netdev, params);
 }
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 4, 0)
 static int _q25_cfg_remain_on_channel(struct wiphy *wiphy,
 				      struct wireless_dev *wdev,
 				      struct ieee80211_channel *chan,
@@ -836,6 +864,22 @@ static int _q25_cfg_mgmt_tx(struct wiphy *wiphy, struct wireless_dev *wdev,
 {
 	return mtk_cfg_mgmt_tx(wiphy, wdev, params, &cookie);
 }
+#else
+static int _q25_cfg_remain_on_channel(struct wiphy *wiphy,
+				      struct wireless_dev *wdev,
+				      struct ieee80211_channel *chan,
+				      unsigned int duration, u64 *cookie,
+				      const u8 *link_addr)
+{
+	return mtk_cfg_remain_on_channel(wiphy, wdev, chan, duration, cookie);
+}
+
+static int _q25_cfg_mgmt_tx(struct wiphy *wiphy, struct wireless_dev *wdev,
+			    struct cfg80211_mgmt_tx_params *params, u64 *cookie)
+{
+	return mtk_cfg_mgmt_tx(wiphy, wdev, params, cookie);
+}
+#endif
 
 #if (CFG_SUPPORT_DFS_MASTER == 1)
 static int _q25_cfg_start_radar_detection(struct wiphy *wiphy,
