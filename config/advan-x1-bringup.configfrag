@@ -1,9 +1,9 @@
-# Advan X1 (MT6789) — Stage 5a minimal bringup kernel config fragment
+# Advan X1 (MT6789) — Stage 5b minimal bringup kernel config fragment
 # Base: arch/arm64/configs/gki_defconfig (AOSP kernel/common android-mainline).
 #
 # Follow device/mainline/common/docs/KERNEL.md:
 # Keep this fragment strictly scoped to the active bringup stage.
-# Current stage: Stage 5a (MMSYS/MUTEX/SMI/IOMMU + mediatek-drm + DSC 1.1 + icnl9922c + PWM + tps65132).
+# Current stage: Stage 5b (Display pipeline + Mali-G57 MC2 GPU via Panfrost + MFGCFG clocks).
 
 # Android GKI Rust core (already =y in gki_defconfig; asserted explicitly)
 CONFIG_RUST=y
@@ -114,3 +114,6 @@ CONFIG_PWM_MTK_DISP=y
 CONFIG_BACKLIGHT_CLASS_DEVICE=y
 CONFIG_BACKLIGHT_PWM=y
 CONFIG_REGULATOR_TPS65132=y
+
+# Stage 5b: Mali-G57 MC2 GPU (Panfrost + MFGCFG clock gate + devfreq)
+CONFIG_DRM_PANFROST=y

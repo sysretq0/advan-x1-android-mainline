@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 /*
- * MediaTek MT6789 (Helio G99) SoC base device tree — Stage 5a bringup.
+ * MediaTek MT6789 (Helio G99) SoC base device tree — Stage 5b bringup.
  *
  * Derived verbatim from proven advan-x1-mainline (MT6789 hardware authority).
  * Stage 2 (verified on hardware):
@@ -17,9 +17,11 @@
  * Stage 4 (verified on hardware):
  *   - IMP-I2C wrapper clocks & I2C controllers (i2c0..i2c9 + default pin groups)
  *   - USB2 T-PHY (u2phy0@11f40000) & MUSB dual-role controller (usb0@11200000)
- * Stage 5a (active):
+ * Stage 5a (verified on hardware):
  *   - DISP power domain, MMSYS clocks/syscon, DISP MUTEX, SMI common/sub-commons/LARBs,
  *     DISP IOMMU, MIPI-TX PHY, DDP pipeline (OVL0..DSC0..DSI0), DISP PWM0
+ * Stage 5b (active):
+ *   - MFGCFG GPU clock controller (13fbf000), Mali-G57 MC2 GPU (13000000), gpu_opp_table
  */
 
 #include <dt-bindings/interrupt-controller/arm-gic.h>
@@ -284,6 +286,50 @@
 		#clock-cells = <0>;
 		clock-frequency = <260000000>;
 		clock-output-names = "ulposc";
+	};
+
+	gpu_opp_table: opp-table-gpu {
+		compatible = "operating-points-v2";
+
+		opp-390000000 {
+			opp-hz = /bits/ 64 <390000000>;
+			opp-microvolt = <675000>;
+		};
+
+		opp-493000000 {
+			opp-hz = /bits/ 64 <493000000>;
+			opp-microvolt = <687500>;
+		};
+
+		opp-596000000 {
+			opp-hz = /bits/ 64 <596000000>;
+			opp-microvolt = <693750>;
+		};
+
+		opp-700000000 {
+			opp-hz = /bits/ 64 <700000000>;
+			opp-microvolt = <700000>;
+		};
+
+		opp-801000000 {
+			opp-hz = /bits/ 64 <801000000>;
+			opp-microvolt = <756250>;
+		};
+
+		opp-907000000 {
+			opp-hz = /bits/ 64 <907000000>;
+			opp-microvolt = <806250>;
+		};
+
+		opp-1003000000 {
+			opp-hz = /bits/ 64 <1003000000>;
+			opp-microvolt = <856250>;
+		};
+
+		opp-1100000000 {
+			opp-hz = /bits/ 64 <1100000000>;
+			opp-microvolt = <900000>;
+		};
 	};
 
 	soc: soc {
@@ -803,6 +849,29 @@
 			pinctrl-names = "default";
 			pinctrl-0 = <&disp_pwm0_pins>;
 			status = "disabled";
+		};
+
+		gpu: gpu@13000000 {
+			compatible = "mediatek,mt6789-mali",
+				     "arm,mali-valhall-jm";
+			reg = <0x00 0x13000000 0x00 0x4000>;
+			interrupts = <GIC_SPI 398 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 397 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 396 IRQ_TYPE_LEVEL_HIGH>;
+			interrupt-names = "job", "mmu", "gpu";
+			clocks = <&mfgcfg CLK_MFGCFG_BG3D>;
+			power-domains = <&spm MT6789_POWER_DOMAIN_MFG2>,
+					<&spm MT6789_POWER_DOMAIN_MFG3>;
+			power-domain-names = "core0", "core1";
+			operating-points-v2 = <&gpu_opp_table>;
+			#cooling-cells = <2>;
+			status = "disabled";
+		};
+
+		mfgcfg: clock-controller@13fbf000 {
+			compatible = "mediatek,mt6789-mfgcfg", "syscon";
+			reg = <0x00 0x13fbf000 0x00 0x1000>;
+			#clock-cells = <1>;
 		};
 
 		mipi_tx0: dsi-phy@11f60000 {
