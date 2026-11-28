@@ -1,0 +1,307 @@
+name: Build AOSP android-mainline Kernel (Advan X1 / MT6789)
+
+on:
+  push:
+    branches: [ main, master ]
+    paths:
+      - 'patches/**'
+      - 'drivers/**'
+      - 'dts/**'
+      - 'config/**'
+      - 'scripts/**'
+      - '.github/workflows/build.yml'
+  pull_request:
+    branches: [ main, master ]
+    paths:
+      - 'patches/**'
+      - 'drivers/**'
+      - 'dts/**'
+      - 'config/**'
+      - 'scripts/**'
+      - '.github/workflows/build.yml'
+  workflow_dispatch:
+    inputs:
+      ack_ref:
+        description: 'AOSP kernel/common Git ref (branch or commit)'
+        required: true
+        default: 'android-mainline'
+      use_ccache:
+        description: 'Enable ccache compiler cache'
+        required: true
+        type: boolean
+        default: true
+      extra_configfrags:
+        description: 'Optional space-separated extra config fragments'
+        required: false
+        default: ''
+
+concurrency:
+  group: ack-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      actions: write
+    env:
+      # Pinned to AOSP android-mainline bazel/constants.scl CLANG_VERSION
+      CLANG_VERSION: r614150
+      # Rust for Linux (scripts/min-tool-version.sh: rustc >= 1.85.0, bindgen >= 0.71.1;
+      # bindgen >= 0.72.1 required for libclang >= 22)
+      RUST_VERSION: stable
+      BINDGEN_VERSION: 0.72.1
+      TOOLCHAIN_ROOT: ${{ github.workspace }}/toolchain
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Configure swap and APT dependencies
+        timeout-minutes: 5
+        run: |
+          sudo fallocate -l 4G /swapfile 2>/dev/null || true
+          sudo chmod 600 /swapfile 2>/dev/null || true
+          sudo mkswap /swapfile 2>/dev/null || true
+          sudo swapon /swapfile 2>/dev/null || true
+
+          echo 'Acquire::ForceIPv4 "true";' | sudo tee /etc/apt/apt.conf.d/99force-ipv4
+          sudo apt-get -o Acquire::Retries="3" update -qq
+          sudo apt-get -o Acquire::Retries="3" install -y --no-install-recommends \
+            device-tree-compiler libelf-dev kmod ccache
+
+      - name: Restore slim Google Clang cache
+        id: clang-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: toolchain/clang-${{ env.CLANG_VERSION }}
+          key: aosp-clang-${{ env.CLANG_VERSION }}-kernel-slim-rust-${{ runner.os }}
+
+      - name: Setup Google Clang (kernel-slim, with libclang for bindgen)
+        timeout-minutes: 10
+        run: |
+          CLANG_DIR="$(PRUNE_FOR_KERNEL=1 ./scripts/setup-google-clang.sh)"
+          echo "$CLANG_DIR/bin" >> "$GITHUB_PATH"
+          echo "CLANG_DIR=$CLANG_DIR" >> "$GITHUB_ENV"
+          LIBCLANG_SO="$(find "$CLANG_DIR" -name 'libclang.so*' 2>/dev/null | head -n 1 || true)"
+          if [ -n "$LIBCLANG_SO" ]; then
+            echo "LIBCLANG_PATH=$(dirname "$LIBCLANG_SO")" >> "$GITHUB_ENV"
+            echo "Using Google Clang libclang: $LIBCLANG_SO"
+          else
+            echo "Google Clang has no libclang.so; installing distro libclang-dev fallback"
+            sudo apt-get -o Acquire::Retries="3" install -y --no-install-recommends libclang-dev
+          fi
+          "$CLANG_DIR/bin/clang" --version | head -n 2
+
+      - name: Save slim Google Clang cache
+        if: ${{ steps.clang-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v6
+        with:
+          path: toolchain/clang-${{ env.CLANG_VERSION }}
+          key: aosp-clang-${{ env.CLANG_VERSION }}-kernel-slim-rust-${{ runner.os }}
+
+      - name: Restore bindgen-cli cache
+        id: bindgen-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.cargo/bin/bindgen
+          key: bindgen-cli-${{ env.BINDGEN_VERSION }}-${{ runner.os }}
+
+      - name: Setup Rust toolchain (rust-src + bindgen-cli)
+        timeout-minutes: 10
+        run: |
+          rustup toolchain install "${{ env.RUST_VERSION }}" --profile minimal --component rust-src
+          rustup default "${{ env.RUST_VERSION }}"
+          if ! command -v bindgen >/dev/null 2>&1 || [ "$(bindgen --version | awk '{print $2}')" != "${{ env.BINDGEN_VERSION }}" ]; then
+            cargo install --locked --force --version "${{ env.BINDGEN_VERSION }}" bindgen-cli
+          fi
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          rustc --version
+          bindgen --version
+
+      - name: Save bindgen-cli cache
+        if: ${{ steps.bindgen-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.cargo/bin/bindgen
+          key: bindgen-cli-${{ env.BINDGEN_VERSION }}-${{ runner.os }}
+
+      - name: Setup ccache
+        id: ccache-restore
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.use_ccache == true }}
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.cache/ccache
+          key: ccache-ack-arm64-${{ runner.os }}-${{ github.ref_name }}-${{ github.sha }}
+          restore-keys: |
+            ccache-ack-arm64-${{ runner.os }}-${{ github.ref_name }}-
+            ccache-ack-arm64-${{ runner.os }}-main-
+
+      - name: Configure ccache
+        run: |
+          if [ "${{ github.event_name != 'workflow_dispatch' || inputs.use_ccache == true }}" = "true" ]; then
+            echo "CC_LAUNCHER=ccache " >> "$GITHUB_ENV"
+            mkdir -p ~/.cache/ccache
+            ccache --set-config=max_size=1.0G
+            ccache --set-config=compression=true
+            ccache --set-config=base_dir="$GITHUB_WORKSPACE"
+            ccache --set-config=compiler_check="%compiler% --version"
+            ccache --set-config=sloppiness=time_macros,include_file_mtime,file_macro
+            ccache -z
+          else
+            echo "CC_LAUNCHER=" >> "$GITHUB_ENV"
+          fi
+
+      - name: Checkout AOSP kernel/common (android-mainline)
+        timeout-minutes: 15
+        run: |
+          REF="${{ inputs.ack_ref || 'android-mainline' }}"
+          mkdir -p "$GITHUB_WORKSPACE/android-common"
+          cd "$GITHUB_WORKSPACE/android-common"
+          git init -q
+          git remote add origin https://android.googlesource.com/kernel/common
+          git fetch --depth 1 origin "$REF"
+          git checkout -qf FETCH_HEAD
+          echo "ACK_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+          echo "Checked out AOSP kernel/common ($REF) @ $(git rev-parse --short HEAD)"
+          head -n 5 Makefile
+
+      - name: Apply MT6789 / Advan X1 patch series & check DTS sync
+        timeout-minutes: 5
+        run: |
+          cd "$GITHUB_WORKSPACE/android-common"
+          count=0
+          for p in "$GITHUB_WORKSPACE"/patches/*/*.patch "$GITHUB_WORKSPACE"/patches/*.patch; do
+            [ -e "$p" ] || continue
+            echo "Applying ${p#"$GITHUB_WORKSPACE"/}..."
+            git apply --whitespace=nowarn "$p"
+            count=$((count + 1))
+          done
+          echo "Applied $count patches cleanly."
+          diff -u "$GITHUB_WORKSPACE/dts/mt6789.dtsi" arch/arm64/boot/dts/mediatek/mt6789.dtsi
+          diff -u "$GITHUB_WORKSPACE/dts/mt6789-advan-x1.dts" arch/arm64/boot/dts/mediatek/mt6789-advan-x1.dts
+
+      - name: Configure kernel (gki_defconfig + advan-x1-aosp.configfrag)
+        timeout-minutes: 5
+        env:
+          EXTRA_CONFIGFRAGS: ${{ inputs.extra_configfrags }}
+        run: |
+          cd "$GITHUB_WORKSPACE/android-common"
+          make ARCH=arm64 LLVM=1 rustavailable
+          make ARCH=arm64 gki_defconfig LLVM=1
+          EXTRA_FRAGS=()
+          if [ -n "${EXTRA_CONFIGFRAGS:-}" ]; then
+            for f in $EXTRA_CONFIGFRAGS; do
+              case "$f" in
+                /*) EXTRA_FRAGS+=("$f") ;;
+                *)  EXTRA_FRAGS+=("$GITHUB_WORKSPACE/$f") ;;
+              esac
+            done
+          fi
+          scripts/kconfig/merge_config.sh -m -O . .config "$GITHUB_WORKSPACE"/config/*.configfrag "${EXTRA_FRAGS[@]}"
+          make ARCH=arm64 olddefconfig LLVM=1 CC="${CC_LAUNCHER}clang" HOSTCC="${CC_LAUNCHER}clang"
+          grep -E '^CONFIG_(RUST|ASHMEM_RUST|ANDROID_BINDER_IPC_RUST|ARCH_MEDIATEK|DRM_MEDIATEK|VIDEO_MEDIATEK_MT6789_VDEC)=' .config
+          for sym in CONFIG_RUST CONFIG_ASHMEM_RUST CONFIG_ANDROID_BINDER_IPC_RUST; do
+            grep -q "^${sym}=y$" .config || { echo "FATAL: $sym=y missing from .config"; exit 1; }
+          done
+
+      - name: Compile kernel Image, Image.gz, and modules
+        id: compile-kernel
+        timeout-minutes: 75
+        env:
+          KBUILD_BUILD_TIMESTAMP: ""
+          KBUILD_BUILD_USER: "builder"
+          KBUILD_BUILD_HOST: "github-actions"
+          CCACHE_BASEDIR: ${{ github.workspace }}
+          CCACHE_NOHASHDIR: "true"
+        run: |
+          cd "$GITHUB_WORKSPACE/android-common"
+          make -j"$(nproc)" ARCH=arm64 LLVM=1 \
+            CC="${CC_LAUNCHER}clang" HOSTCC="${CC_LAUNCHER}clang" \
+            Image Image.gz modules
+
+      - name: Compile out-of-tree MT6789 ConnSys modules & stage vendor_dlkm
+        timeout-minutes: 15
+        env:
+          KBUILD_BUILD_TIMESTAMP: ""
+          KBUILD_BUILD_USER: "builder"
+          KBUILD_BUILD_HOST: "github-actions"
+        run: |
+          OUT_DIR="$GITHUB_WORKSPACE/out"
+          mkdir -p "$OUT_DIR/modules" "$OUT_DIR/vendor_dlkm"
+          cd "$GITHUB_WORKSPACE/android-common"
+
+          KVER=$(make -s ARCH=arm64 LLVM=1 kernelrelease)
+          echo "Kernel release: $KVER"
+          make -j"$(nproc)" ARCH=arm64 LLVM=1 INSTALL_MOD_PATH="$OUT_DIR/modules_full" modules_install
+
+          # Stage curated AOSP vendor_dlkm modules
+          while read -r rel; do
+            case "$rel" in ''|'#'*) continue ;; esac
+            if [ -f "$rel" ]; then
+              cp -f "$rel" "$OUT_DIR/vendor_dlkm/"
+              llvm-strip --strip-debug "$OUT_DIR/vendor_dlkm/$(basename "$rel")"
+            else
+              echo "WARN: curated module not built: $rel"
+            fi
+          done < "$GITHUB_WORKSPACE/config/vendor-dlkm-modules.txt"
+
+          # Build out-of-tree MT6789 ConnSys Wi-Fi/BT/WMT modules
+          make -j"$(nproc)" ARCH=arm64 -C "$GITHUB_WORKSPACE/android-common" \
+            M="$GITHUB_WORKSPACE/drivers/connsys" LLVM=1 \
+            CC="${CC_LAUNCHER}clang" HOSTCC="${CC_LAUNCHER}clang" modules
+          for ko in \
+            btif/common/btif_drv.ko \
+            connectivity/connadp.ko \
+            connectivity/common/wmt_drv.ko \
+            connectivity/wlan/adaptor/wmt_chrdev_wifi.ko \
+            connectivity/wlan/core/gen4m/wlan_drv_gen4m_6789.ko \
+            connectivity/bt/hci_mtk_stp.ko; do
+            cp -f "$GITHUB_WORKSPACE/drivers/connsys/$ko" "$OUT_DIR/vendor_dlkm/"
+            llvm-strip --strip-debug "$OUT_DIR/vendor_dlkm/$(basename "$ko")"
+          done
+
+          # Compile board DTB
+          PDTB="$OUT_DIR/advan_x1.dts.tmp"
+          clang -target aarch64-linux-gnu -E -nostdinc -undef -D__DTS__ -x assembler-with-cpp \
+            -I include -I include/dt-bindings -I arch/arm64/boot/dts \
+            arch/arm64/boot/dts/mediatek/mt6789-advan-x1.dts -o "$PDTB"
+          dtc -I dts -O dtb -o "$OUT_DIR/mt6789-advan-x1.dtb" "$PDTB"
+          rm -f "$PDTB"
+
+          cp -f arch/arm64/boot/Image "$OUT_DIR/Image"
+          cp -f arch/arm64/boot/Image.gz "$OUT_DIR/Image.gz"
+          cp -f .config "$OUT_DIR/kernel.config"
+          echo "$KVER" > "$OUT_DIR/kernelrelease.txt"
+          echo "$ACK_SHA" > "$OUT_DIR/ack_sha.txt"
+
+          cd "$OUT_DIR"
+          sha256sum Image Image.gz mt6789-advan-x1.dtb vendor_dlkm/*.ko > sha256sums.txt
+          cat sha256sums.txt
+
+      - name: Save ccache
+        if: ${{ steps.compile-kernel.outcome == 'success' && (github.event_name != 'workflow_dispatch' || inputs.use_ccache == true) && steps.ccache-restore.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.cache/ccache
+          key: ccache-ack-arm64-${{ runner.os }}-${{ github.ref_name }}-${{ github.sha }}
+
+      - name: Package AOSP kernel prebuilt tarball
+        timeout-minutes: 5
+        run: |
+          cd "$GITHUB_WORKSPACE/out"
+          XZ_OPT="-9e -T0" tar -cJf "$GITHUB_WORKSPACE/advan-x1-aosp-kernel.tar.xz" \
+            Image Image.gz mt6789-advan-x1.dtb vendor_dlkm \
+            kernel.config kernelrelease.txt ack_sha.txt sha256sums.txt
+          ls -lh "$GITHUB_WORKSPACE/advan-x1-aosp-kernel.tar.xz"
+
+      - name: Upload AOSP kernel prebuilt artifact
+        timeout-minutes: 15
+        uses: actions/upload-artifact@v6
+        with:
+          name: advan-x1-android-mainline-kernel
+          path: advan-x1-aosp-kernel.tar.xz
+          if-no-files-found: error
+          retention-days: 7
