@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 /*
- * Device Tree Source for the Advan X1 smartphone (MediaTek MT6789) — Stage 4 bringup.
+ * Device Tree Source for the Advan X1 smartphone (MediaTek MT6789) — Stage 5a bringup.
  *
  * Derived verbatim from proven advan-x1-mainline. Preserves all 31 verified
  * stock LK/EMI-MPU no-map memory carveouts and ramoops@48090000, Stage 3
- * SCPSYS power domains, MT6366 PMIC (regulators, RTC, keys), and UFS 2.2,
- * plus Stage 4 IMP-I2C5, RT1711H Type-C TCPC, USB2 T-PHY, and MUSB dual-role.
+ * SCPSYS/PMIC/UFS, Stage 4 IMP-I2C5/RT1711H/USB2/MUSB, plus Stage 5a
+ * MMSYS/MUTEX/SMI/IOMMU, mediatek-drm + DSC 1.1, Chipone ICNL9922C panel,
+ * DISP PWM0 backlight, and TPS65132 LCD bias on I2C6.
  */
 
 /dts-v1/;
 
+#include <dt-bindings/gpio/gpio.h>
 #include <dt-bindings/input/input.h>
 #include <dt-bindings/regulator/mediatek,mt6397-regulator.h>
 #include <dt-bindings/usb/pd.h>
@@ -21,6 +23,15 @@
 
 	chosen {
 		stdout-path = "serial0:921600n8";
+	};
+
+	backlight_lcd: backlight {
+		compatible = "pwm-backlight";
+		pwms = <&disp_pwm0 0 39385>;
+		brightness-levels = <0 1024 2048 4096 8192 16384 32768 65535>;
+		num-interpolated-steps = <16>;
+		default-brightness-level = <80>;
+		status = "okay";
 	};
 
 	reserved-memory {
@@ -279,6 +290,23 @@
 };
 
 &pio {
+	lcd_bias_pins: lcd-bias-default-pins {
+		pins-bias {
+			pinmux = <PINMUX_GPIO108__FUNC_GPIO108>,
+				 <PINMUX_GPIO109__FUNC_GPIO109>;
+			output-high;
+		};
+	};
+
+	panel_pins: panel-default-pins {
+		pins-rst {
+			pinmux = <PINMUX_GPIO85__FUNC_GPIO85>;
+		};
+		pins-ldo {
+			pinmux = <PINMUX_GPIO150__FUNC_GPIO150>;
+		};
+	};
+
 	tcpc_pins: tcpc-default-pins {
 		pins-irq {
 			pinmux = <PINMUX_GPIO13__FUNC_GPIO13>;
@@ -286,6 +314,72 @@
 			bias-pull-up;
 		};
 	};
+};
+
+&i2c6 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&i2c6_pins>;
+	clock-frequency = <400000>;
+	status = "okay";
+
+	lcd_bias: regulator@3e {
+		compatible = "ti,tps65132";
+		reg = <0x3e>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&lcd_bias_pins>;
+
+		outp: outp {
+			regulator-name = "lcd_bias_outp";
+			regulator-min-microvolt = <5800000>;
+			regulator-max-microvolt = <5800000>;
+			regulator-boot-on;
+			enable-gpios = <&pio 108 GPIO_ACTIVE_HIGH>;
+		};
+
+		outn: outn {
+			regulator-name = "lcd_bias_outn";
+			regulator-min-microvolt = <5800000>;
+			regulator-max-microvolt = <5800000>;
+			regulator-boot-on;
+			enable-gpios = <&pio 109 GPIO_ACTIVE_HIGH>;
+		};
+	};
+};
+
+&disp_pwm0 {
+	status = "okay";
+};
+
+&mipi_tx0 {
+	status = "okay";
+};
+
+&dsi0 {
+	status = "okay";
+	#address-cells = <1>;
+	#size-cells = <0>;
+
+	display_panel: panel@0 {
+		compatible = "chipone,icnl9922c";
+		reg = <0>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&panel_pins>;
+		reset-gpios = <&pio 85 GPIO_ACTIVE_LOW>;
+		ldo18-gpios = <&pio 150 GPIO_ACTIVE_HIGH>;
+		vsp-supply = <&outp>;
+		vsn-supply = <&outn>;
+		backlight = <&backlight_lcd>;
+
+		port {
+			panel_in: endpoint {
+				remote-endpoint = <&dsi0_out>;
+			};
+		};
+	};
+};
+
+&dsi0_out {
+	remote-endpoint = <&panel_in>;
 };
 
 &pwrap {
