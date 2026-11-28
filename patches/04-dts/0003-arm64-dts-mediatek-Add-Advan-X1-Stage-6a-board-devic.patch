@@ -1,14 +1,15 @@
-From 4191f93e51daab0f55edd2282ee6f72b893e79ca Mon Sep 17 00:00:00 2001
+From fa556534691cb235449f6b51d9c09c200dc26d86 Mon Sep 17 00:00:00 2001
 From: sysretq0 <sysretq0@proton.me>
-Date: Sun, 29 Nov 2026 04:24:43 +0700
-Subject: [PATCH 3/3] arm64: dts: mediatek: Add Advan X1 Stage 5b board device
+Date: Sun, 29 Nov 2026 04:53:04 +0700
+Subject: [PATCH 3/3] arm64: dts: mediatek: Add Advan X1 Stage 6a board device
  tree
 
-Enable Mali-G57 MC2 GPU (&gpu) with mt6366_vgpu_reg supply.
+Enable SPI0 Chipone ICNL9922C TDDI touchscreen, MT6779 Volume Down keypad,
+and MT6366 regulator-haptic vibrator.
 ---
  arch/arm64/boot/dts/mediatek/Makefile         |   1 +
- .../boot/dts/mediatek/mt6789-advan-x1.dts     | 727 ++++++++++++++++++
- 2 files changed, 728 insertions(+)
+ .../boot/dts/mediatek/mt6789-advan-x1.dts     | 778 ++++++++++++++++++
+ 2 files changed, 779 insertions(+)
  create mode 100644 arch/arm64/boot/dts/mediatek/mt6789-advan-x1.dts
 
 diff --git a/arch/arm64/boot/dts/mediatek/Makefile b/arch/arm64/boot/dts/mediatek/Makefile
@@ -25,20 +26,21 @@ index a86fb31..cadf387 100644
  dtb-$(CONFIG_ARCH_MEDIATEK) += mt6797-evb.dtb
 diff --git a/arch/arm64/boot/dts/mediatek/mt6789-advan-x1.dts b/arch/arm64/boot/dts/mediatek/mt6789-advan-x1.dts
 new file mode 100644
-index 0000000..458cb98
+index 0000000..b1f2311
 --- /dev/null
 +++ b/arch/arm64/boot/dts/mediatek/mt6789-advan-x1.dts
-@@ -0,0 +1,727 @@
+@@ -0,0 +1,778 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +/*
-+ * Device Tree Source for the Advan X1 smartphone (MediaTek MT6789) — Stage 5b bringup.
++ * Device Tree Source for the Advan X1 smartphone (MediaTek MT6789) — Stage 6a bringup.
 + *
 + * Derived verbatim from proven advan-x1-mainline. Preserves all 31 verified
 + * stock LK/EMI-MPU no-map memory carveouts and ramoops@48090000, Stage 3
 + * SCPSYS/PMIC/UFS, Stage 4 IMP-I2C5/RT1711H/USB2/MUSB, Stage 5a
 + * MMSYS/MUTEX/SMI/IOMMU, mediatek-drm + DSC 1.1, Chipone ICNL9922C panel,
-+ * DISP PWM0 backlight, TPS65132 LCD bias on I2C6, plus Stage 5b Mali-G57
-+ * MC2 GPU (Panfrost + MFGCFG + VGPU supply).
++ * DISP PWM0 backlight, TPS65132 LCD bias on I2C6, Stage 5b Mali-G57 MC2
++ * GPU (Panfrost + MFGCFG + VGPU supply), plus Stage 6a SPI0 Chipone
++ * ICNL9922C TDDI touchscreen, MT6779 Volume Down keypad, and vibrator.
 + */
 +
 +/dts-v1/;
@@ -64,6 +66,13 @@ index 0000000..458cb98
 +		num-interpolated-steps = <16>;
 +		default-brightness-level = <80>;
 +		status = "okay";
++	};
++
++	vibrator {
++		compatible = "regulator-haptic";
++		haptic-supply = <&mt6366_vibr_reg>;
++		min-microvolt = <3000000>;
++		max-microvolt = <3300000>;
 +	};
 +
 +	reserved-memory {
@@ -313,6 +322,37 @@ index 0000000..458cb98
 +	};
 +};
 +
++&keyboard {
++	keypad,num-rows = <1>;
++	keypad,num-columns = <1>;
++	linux,keymap = <MATRIX_KEY(0x00, 0x00, KEY_VOLUMEDOWN)>;
++	wakeup-source;
++	status = "okay";
++};
++
++&spi0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&spi0_pins>;
++	mediatek,pad-select = <0>;
++	status = "okay";
++
++	touchscreen@0 {
++		compatible = "chipone,icnl9922c-ts";
++		reg = <0>;
++		spi-max-frequency = <3000000>;
++		panel = <&display_panel>;
++		reset-gpios = <&pio 107 GPIO_ACTIVE_LOW>;
++		pinctrl-names = "default";
++		pinctrl-0 = <&touch_pins>;
++		interrupt-parent = <&pio>;
++		interrupts = <9 IRQ_TYPE_EDGE_FALLING>;
++		touchscreen-size-x = <1080>;
++		touchscreen-size-y = <2460>;
++		touchscreen-x-mm = <70>;
++		touchscreen-y-mm = <160>;
++	};
++};
++
 +&gpu {
 +	mali-supply = <&mt6366_vgpu_reg>;
 +	status = "okay";
@@ -349,6 +389,18 @@ index 0000000..458cb98
 +			pinmux = <PINMUX_GPIO13__FUNC_GPIO13>;
 +			input-enable;
 +			bias-pull-up;
++		};
++	};
++
++	touch_pins: touch-default-pins {
++		pins-irq {
++			pinmux = <PINMUX_GPIO9__FUNC_GPIO9>;
++			input-enable;
++			bias-pull-up;
++		};
++		pins-reset {
++			pinmux = <PINMUX_GPIO107__FUNC_GPIO107>;
++			output-high;
 +		};
 +	};
 +};

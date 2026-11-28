@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 /*
- * Device Tree Source for the Advan X1 smartphone (MediaTek MT6789) — Stage 5b bringup.
+ * Device Tree Source for the Advan X1 smartphone (MediaTek MT6789) — Stage 6a bringup.
  *
  * Derived verbatim from proven advan-x1-mainline. Preserves all 31 verified
  * stock LK/EMI-MPU no-map memory carveouts and ramoops@48090000, Stage 3
  * SCPSYS/PMIC/UFS, Stage 4 IMP-I2C5/RT1711H/USB2/MUSB, Stage 5a
  * MMSYS/MUTEX/SMI/IOMMU, mediatek-drm + DSC 1.1, Chipone ICNL9922C panel,
- * DISP PWM0 backlight, TPS65132 LCD bias on I2C6, plus Stage 5b Mali-G57
- * MC2 GPU (Panfrost + MFGCFG + VGPU supply).
+ * DISP PWM0 backlight, TPS65132 LCD bias on I2C6, Stage 5b Mali-G57 MC2
+ * GPU (Panfrost + MFGCFG + VGPU supply), plus Stage 6a SPI0 Chipone
+ * ICNL9922C TDDI touchscreen, MT6779 Volume Down keypad, and vibrator.
  */
 
 /dts-v1/;
@@ -33,6 +34,13 @@
 		num-interpolated-steps = <16>;
 		default-brightness-level = <80>;
 		status = "okay";
+	};
+
+	vibrator {
+		compatible = "regulator-haptic";
+		haptic-supply = <&mt6366_vibr_reg>;
+		min-microvolt = <3000000>;
+		max-microvolt = <3300000>;
 	};
 
 	reserved-memory {
@@ -282,6 +290,37 @@
 	};
 };
 
+&keyboard {
+	keypad,num-rows = <1>;
+	keypad,num-columns = <1>;
+	linux,keymap = <MATRIX_KEY(0x00, 0x00, KEY_VOLUMEDOWN)>;
+	wakeup-source;
+	status = "okay";
+};
+
+&spi0 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&spi0_pins>;
+	mediatek,pad-select = <0>;
+	status = "okay";
+
+	touchscreen@0 {
+		compatible = "chipone,icnl9922c-ts";
+		reg = <0>;
+		spi-max-frequency = <3000000>;
+		panel = <&display_panel>;
+		reset-gpios = <&pio 107 GPIO_ACTIVE_LOW>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&touch_pins>;
+		interrupt-parent = <&pio>;
+		interrupts = <9 IRQ_TYPE_EDGE_FALLING>;
+		touchscreen-size-x = <1080>;
+		touchscreen-size-y = <2460>;
+		touchscreen-x-mm = <70>;
+		touchscreen-y-mm = <160>;
+	};
+};
+
 &gpu {
 	mali-supply = <&mt6366_vgpu_reg>;
 	status = "okay";
@@ -318,6 +357,18 @@
 			pinmux = <PINMUX_GPIO13__FUNC_GPIO13>;
 			input-enable;
 			bias-pull-up;
+		};
+	};
+
+	touch_pins: touch-default-pins {
+		pins-irq {
+			pinmux = <PINMUX_GPIO9__FUNC_GPIO9>;
+			input-enable;
+			bias-pull-up;
+		};
+		pins-reset {
+			pinmux = <PINMUX_GPIO107__FUNC_GPIO107>;
+			output-high;
 		};
 	};
 };
