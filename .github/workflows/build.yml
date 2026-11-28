@@ -24,7 +24,7 @@ on:
       ack_ref:
         description: 'AOSP kernel/common Git ref (branch or commit)'
         required: true
-        default: 'android-mainline'
+        default: '1836b19cdc0abf9c00fae4dd1004b81cc0e0212f'
       use_ccache:
         description: 'Enable ccache compiler cache'
         required: true
@@ -44,13 +44,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     permissions:
-      contents: read
+      contents: write
       actions: write
     env:
       # Pinned to AOSP android-mainline bazel/constants.scl CLANG_VERSION
       CLANG_VERSION: r614150
-      # Rust for Linux (scripts/min-tool-version.sh: rustc >= 1.85.0, bindgen >= 0.71.1;
-      # bindgen >= 0.72.1 required for libclang >= 22)
       RUST_VERSION: stable
       BINDGEN_VERSION: 0.72.1
       TOOLCHAIN_ROOT: ${{ github.workspace }}/toolchain
@@ -157,7 +155,7 @@ jobs:
       - name: Checkout AOSP kernel/common (android-mainline)
         timeout-minutes: 15
         run: |
-          REF="${{ inputs.ack_ref || 'android-mainline' }}"
+          REF="${{ inputs.ack_ref || '1836b19cdc0abf9c00fae4dd1004b81cc0e0212f' }}"
           mkdir -p "$GITHUB_WORKSPACE/android-common"
           cd "$GITHUB_WORKSPACE/android-common"
           git init -q
@@ -168,7 +166,7 @@ jobs:
           echo "Checked out AOSP kernel/common ($REF) @ $(git rev-parse --short HEAD)"
           head -n 5 Makefile
 
-      - name: Apply MT6789 / Advan X1 patch series & check DTS sync
+      - name: Apply staged MT6789 / Advan X1 patch series & check DTS sync
         timeout-minutes: 5
         run: |
           cd "$GITHUB_WORKSPACE/android-common"
@@ -183,7 +181,7 @@ jobs:
           diff -u "$GITHUB_WORKSPACE/dts/mt6789.dtsi" arch/arm64/boot/dts/mediatek/mt6789.dtsi
           diff -u "$GITHUB_WORKSPACE/dts/mt6789-advan-x1.dts" arch/arm64/boot/dts/mediatek/mt6789-advan-x1.dts
 
-      - name: Configure kernel (gki_defconfig + advan-x1-aosp.configfrag)
+      - name: Configure kernel (gki_defconfig + advan-x1-bringup.configfrag)
         timeout-minutes: 5
         env:
           EXTRA_CONFIGFRAGS: ${{ inputs.extra_configfrags }}
@@ -202,8 +200,9 @@ jobs:
           fi
           scripts/kconfig/merge_config.sh -m -O . .config "$GITHUB_WORKSPACE"/config/*.configfrag "${EXTRA_FRAGS[@]}"
           make ARCH=arm64 olddefconfig LLVM=1 CC="${CC_LAUNCHER}clang" HOSTCC=clang
-          grep -E '^CONFIG_(RUST|ASHMEM_RUST|ANDROID_BINDER_IPC_RUST|ARCH_MEDIATEK|DRM_MEDIATEK|VIDEO_MEDIATEK_MT6789_VDEC)=' .config
-          for sym in CONFIG_RUST CONFIG_ASHMEM_RUST CONFIG_ANDROID_BINDER_IPC_RUST; do
+          for sym in CONFIG_RUST CONFIG_ASHMEM_RUST CONFIG_ANDROID_BINDER_IPC_RUST \
+                     CONFIG_ARCH_MEDIATEK CONFIG_COMMON_CLK_MT6789 CONFIG_PINCTRL_MT6789 \
+                     CONFIG_SERIAL_8250_MT6577 CONFIG_MEDIATEK_WATCHDOG; do
             grep -q "^${sym}=y$" .config || { echo "FATAL: $sym=y missing from .config"; exit 1; }
           done
 
@@ -222,15 +221,16 @@ jobs:
             CC="${CC_LAUNCHER}clang" HOSTCC=clang \
             Image Image.gz modules
 
-      - name: Compile out-of-tree MT6789 ConnSys modules & stage vendor_dlkm
+      - name: Stage vendor_dlkm modules & compile DTB
         timeout-minutes: 15
         env:
           KBUILD_BUILD_TIMESTAMP: ""
           KBUILD_BUILD_USER: "builder"
           KBUILD_BUILD_HOST: "github-actions"
         run: |
+          shopt -s nullglob
           OUT_DIR="$GITHUB_WORKSPACE/out"
-          mkdir -p "$OUT_DIR/modules" "$OUT_DIR/vendor_dlkm"
+          mkdir -p "$OUT_DIR/vendor_dlkm"
           cd "$GITHUB_WORKSPACE/android-common"
 
           KVER=$(make -s ARCH=arm64 LLVM=1 kernelrelease)
@@ -248,20 +248,22 @@ jobs:
             fi
           done < "$GITHUB_WORKSPACE/config/vendor-dlkm-modules.txt"
 
-          # Build out-of-tree MT6789 ConnSys Wi-Fi/BT/WMT modules
-          make -j"$(nproc)" ARCH=arm64 -C "$GITHUB_WORKSPACE/android-common" \
-            M="$GITHUB_WORKSPACE/drivers/connsys" LLVM=1 \
-            CC="${CC_LAUNCHER}clang" HOSTCC=clang modules
-          for ko in \
-            btif/common/btif_drv.ko \
-            connectivity/connadp.ko \
-            connectivity/common/wmt_drv.ko \
-            connectivity/wlan/adaptor/wmt_chrdev_wifi.ko \
-            connectivity/wlan/core/gen4m/wlan_drv_gen4m_6789.ko \
-            connectivity/bt/hci_mtk_stp.ko; do
-            cp -f "$GITHUB_WORKSPACE/drivers/connsys/$ko" "$OUT_DIR/vendor_dlkm/"
-            llvm-strip --strip-debug "$OUT_DIR/vendor_dlkm/$(basename "$ko")"
-          done
+          # Optional out-of-tree modules (enabled in Stage 6e)
+          if [ -f "$GITHUB_WORKSPACE/drivers/connsys/Makefile" ]; then
+            make -j"$(nproc)" ARCH=arm64 -C "$GITHUB_WORKSPACE/android-common" \
+              M="$GITHUB_WORKSPACE/drivers/connsys" LLVM=1 \
+              CC="${CC_LAUNCHER}clang" HOSTCC=clang modules
+            for ko in \
+              btif/common/btif_drv.ko \
+              connectivity/connadp.ko \
+              connectivity/common/wmt_drv.ko \
+              connectivity/wlan/adaptor/wmt_chrdev_wifi.ko \
+              connectivity/wlan/core/gen4m/wlan_drv_gen4m_6789.ko \
+              connectivity/bt/hci_mtk_stp.ko; do
+              cp -f "$GITHUB_WORKSPACE/drivers/connsys/$ko" "$OUT_DIR/vendor_dlkm/"
+              llvm-strip --strip-debug "$OUT_DIR/vendor_dlkm/$(basename "$ko")"
+            done
+          fi
 
           # Compile board DTB
           PDTB="$OUT_DIR/advan_x1.dts.tmp"
@@ -278,7 +280,11 @@ jobs:
           echo "$ACK_SHA" > "$OUT_DIR/ack_sha.txt"
 
           cd "$OUT_DIR"
-          sha256sum Image Image.gz mt6789-advan-x1.dtb vendor_dlkm/*.ko > sha256sums.txt
+          SUM_FILES=(Image Image.gz mt6789-advan-x1.dtb)
+          for ko in vendor_dlkm/*.ko; do
+            SUM_FILES+=("$ko")
+          done
+          sha256sum "${SUM_FILES[@]}" > sha256sums.txt
           cat sha256sums.txt
 
       - name: Save ccache
@@ -305,3 +311,27 @@ jobs:
           path: advan-x1-aosp-kernel.tar.xz
           if-no-files-found: error
           retention-days: 7
+
+      - name: Publish rolling ci-bringup release (for device/vendor CI consumption)
+        if: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          KVER="$(cat "$GITHUB_WORKSPACE/out/kernelrelease.txt")"
+          ACK_SHA="$(cat "$GITHUB_WORKSPACE/out/ack_sha.txt")"
+          NOTES="$(printf 'Automated staged bringup kernel build.\n\n- Commit: `%s`\n- Kernel: `%s`\n- ACK SHA: `%s`\n' "${GITHUB_SHA}" "${KVER}" "${ACK_SHA}")"
+          if gh release view ci-bringup >/dev/null 2>&1; then
+            gh release edit ci-bringup --target "${GITHUB_SHA}" --notes "$NOTES"
+            gh release upload ci-bringup \
+              "$GITHUB_WORKSPACE/advan-x1-aosp-kernel.tar.xz" \
+              "$GITHUB_WORKSPACE/out/sha256sums.txt" \
+              --clobber
+          else
+            gh release create ci-bringup \
+              "$GITHUB_WORKSPACE/advan-x1-aosp-kernel.tar.xz" \
+              "$GITHUB_WORKSPACE/out/sha256sums.txt" \
+              --title "CI Bringup (rolling)" \
+              --notes "$NOTES" \
+              --prerelease \
+              --target "${GITHUB_SHA}"
+          fi
