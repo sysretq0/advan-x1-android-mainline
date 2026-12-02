@@ -12,9 +12,9 @@ a time from lowest SoC subsystem upward, taking proven components verbatim from
 | 2 | Kernel boots | `01-clk/0001..0002`, `02-pinctrl/0001..0002`, `04-peripherals/0053`, `04-peripherals/0006`, `07-dts/0001`, Stage 2 minimal DTS (`cpus`, `gic`, `timer`, `clk`, `pio`, `watchdog`, `uart0`, 31 EMI-MPU carveouts + `ramoops`) | Kernel log visible in Loki-Hyp `LKCN` UART0 (`0x11002000`) / `ramoops` | **Passed** |
 | 3 | init runs | SCPSYS (`03-soc-power/0001..0002`), PMIC wrap + MT6366 (`03-soc-power/0003..0005`, `04-peripherals/0012,0070`), UFS 2.2 (`04-peripherals/0022`) + inline crypto fallback | UFS LUNs (`sda`/`sdb`/`sdc`) + GPT (`super`, `twinmeta`, `twindata`) probed cleanly; first-stage `init` mounts partitions | **Passed (hw)** |
 | 4 | Shell + adb | IMP-I2C (`01-clk/0003`, `04-peripherals/0003..0004,0038`), RT1711H TCPC, USB2 T-PHY + MUSB dual-role (`04-peripherals/0024,0057..0058`), ConfigFS FFS (`11200000.usb`) | Root console + `adb shell` via `TARGET_ENABLE_EARLY_ADBD` | **Passed (hw)** |
-| 5a | Display (bringup) | MMSYS/MUTEX/SMI/IOMMU (`01-clk/0004`, `03-soc-power/0006..0019`), MIPI-TX + `mediatek-drm` + DSC 1.1 + `panel-chipone-icnl9922c` + `pwm-mtk-disp` + `tps65132` (`04-peripherals/0010..0011,0023`, `06-display/*`) | Boot animation via `swiftshader` + `drmfb-composer` | **Active** |
-| 5b | Display (GPU) | `mfgcfg` + Mali-G57 MC2 `panfrost` (`01-clk/0005`, `05-gpu/*`) | Boot animation + UI via `mesa` + `gralloc_gbm_mesa` + `drm_hwcomposer` | Pending |
-| 6a | Touch & haptics | SPI (`04-peripherals/0001..0002`), `chipone_icnl9922c` (`04-peripherals/0018..0019,0047,0050,0060`), `regulator-haptic` | Touch + vibration work | Pending |
+| 5a | Display (bringup) | MMSYS/MUTEX/SMI/IOMMU (`01-clk/0004`, `03-soc-power/0006..0019`), MIPI-TX + `mediatek-drm` + DSC 1.1 + `panel-chipone-icnl9922c` + `pwm-mtk-disp` + `tps65132` (`04-peripherals/0010..0011,0023`, `06-display/*`) | Boot animation via `swiftshader` + `drmfb-composer` | **Passed (hw)** |
+| 5b | Display (GPU) | `mfgcfg` + Mali-G57 MC2 `panfrost` (`01-clk/0005`, `05-gpu/*`) | Boot animation + UI via `mesa` + `gralloc_gbm_mesa` + `drm_hwcomposer` | **Passed (hw)** |
+| 6a | Touch & haptics | SPI (`04-peripherals/0001..0002`), `chipone_icnl9922c` (`04-peripherals/0018..0019,0047,0050`), `regulator-haptic` | Touch + vibration work; AOSP/LineageOS 24 recovery verified on slot `_a` | **Active (hw passed)** |
 | 6b | Power & thermal | CPUFreq HW, LVTS + PMIC thermal, CW2217 fuel gauge, SC89601A charger, MSDC1 microSD | `health` `default-aidl` + thermal zones work | Pending |
 | 6c | Audio | MT6789 AFE + MT6366 + FS1599 + ACCDET (`01-clk/0006..0007`, `04-peripherals/0020..0021,0046,0052,0059,0061,0065`) + `fs1599.fsm` | `audio-hal_mainline` playback & capture | Pending |
 | 6d | Sensors & LED | SCP RV55 IIO sensorhub (`04-peripherals/0068..0069`) + `remoteproc_scp`, AW3641E flash (`04-peripherals/0071`) | `sensors-hal_mainline` reports 5 IIO sensors | Pending |
@@ -29,4 +29,4 @@ a time from lowest SoC subsystem upward, taking proven components verbatim from
   criterion is verified on hardware.
 - Keep `dts/mt6789.dtsi` and `dts/mt6789-advan-x1.dts` strictly scoped to the
   active stage and byte-identical to `patches/04-dts/`.
-- Keep `lk_a` untouched (Loki v5 is already flashed on slot `_a`).
+- Keep `lk_a` untouched (Loki v3 `advan_x1_v5` baseline is already flashed on slot `_a`; inspect/configure telemetry with unified `/usr/local/bin/loki`).
