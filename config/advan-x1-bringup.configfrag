@@ -20,6 +20,17 @@ CONFIG_MODVERSIONS=n
 CONFIG_MODULE_SIG=n
 CONFIG_WARN_CONTEXT_ANALYSIS=n
 CONFIG_WERROR=n
+# Disable lockdep (android-mainline gki_defconfig enables PROVE_LOCKING=y,
+# which causes a 116s IRQ-off lockup in ufshcd_ungate_work print_circular_bug
+# and slows Android first-boot dexopt 5-10x)
+CONFIG_PROVE_LOCKING=n
+CONFIG_LOCKDEP=n
+CONFIG_DEBUG_LOCK_ALLOC=n
+CONFIG_DEBUG_WW_MUTEX_SLOWPATH=n
+CONFIG_DEBUG_SPINLOCK=n
+CONFIG_DEBUG_MUTEXES=n
+CONFIG_DEBUG_RT_MUTEXES=n
+CONFIG_DEBUG_RWSEMS=n
 
 # Restrict SoC family to MediaTek
 CONFIG_ARCH_MEDIATEK=y
