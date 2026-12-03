@@ -2,5 +2,6 @@
 # Current stage: Stage 2 (minimal kernel boot + serial console).
 # Additional modules are added one stage at a time as subsystems are verified.
 
-# Core Android ZRAM (built as =m by gki_defconfig)
+# Core Android ZRAM + zsmalloc pool allocator (both built as =m by gki_defconfig)
+mm/zsmalloc.ko
 drivers/block/zram/zram.ko
