@@ -1,15 +1,17 @@
-From fa556534691cb235449f6b51d9c09c200dc26d86 Mon Sep 17 00:00:00 2001
+From d20f9c24ed9adc3fd9af1a916754d81c2e80c402 Mon Sep 17 00:00:00 2001
 From: sysretq0 <sysretq0@proton.me>
-Date: Sun, 29 Nov 2026 04:53:04 +0700
-Subject: [PATCH 3/3] arm64: dts: mediatek: Add Advan X1 Stage 6a board device
- tree
+Date: Sun, 29 Nov 2026 05:16:15 +0700
+Subject: [PATCH] arm64: dts: mediatek: Add Advan X1 Stage 6b board device tree
 
-Enable SPI0 Chipone ICNL9922C TDDI touchscreen, MT6779 Volume Down keypad,
-and MT6366 regulator-haptic vibrator.
+Adds Stage 6b simple-battery, CPU supplies, MMC1 microSD, I2C0 CW2217
+fuel gauge, I2C5 SC89601A charger + OTG VBUS supply wired to RT1711H,
+PMIC AUXADC, PMIC eFuse, MT6366 thermal sensor, and board thermal zones.
+
+Signed-off-by: sysretq0 <sysretq0@proton.me>
 ---
- arch/arm64/boot/dts/mediatek/Makefile         |   1 +
- .../boot/dts/mediatek/mt6789-advan-x1.dts     | 785 ++++++++++++++++++
- 2 files changed, 786 insertions(+)
+ arch/arm64/boot/dts/mediatek/Makefile         |    1 +
+ .../boot/dts/mediatek/mt6789-advan-x1.dts     | 1011 +++++++++++++++++
+ 2 files changed, 1019 insertions(+)
  create mode 100644 arch/arm64/boot/dts/mediatek/mt6789-advan-x1.dts
 
 diff --git a/arch/arm64/boot/dts/mediatek/Makefile b/arch/arm64/boot/dts/mediatek/Makefile
@@ -26,13 +28,13 @@ index a86fb31..cadf387 100644
  dtb-$(CONFIG_ARCH_MEDIATEK) += mt6797-evb.dtb
 diff --git a/arch/arm64/boot/dts/mediatek/mt6789-advan-x1.dts b/arch/arm64/boot/dts/mediatek/mt6789-advan-x1.dts
 new file mode 100644
-index 0000000..b1f2311
+index 000000000000..111111111111
 --- /dev/null
 +++ b/arch/arm64/boot/dts/mediatek/mt6789-advan-x1.dts
-@@ -0,0 +1,785 @@
+@@ -0,0 +1,1018 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +/*
-+ * Device Tree Source for the Advan X1 smartphone (MediaTek MT6789) — Stage 6a bringup.
++ * Device Tree Source for the Advan X1 smartphone (MediaTek MT6789) — Stage 6b bringup.
 + *
 + * Derived verbatim from proven advan-x1-mainline. Preserves all 31 verified
 + * stock LK/EMI-MPU no-map memory carveouts and ramoops@48090000, Stage 3
@@ -40,12 +42,15 @@ index 0000000..b1f2311
 + * MMSYS/MUTEX/SMI/IOMMU, mediatek-drm + DSC 1.1, Chipone ICNL9922C panel,
 + * DISP PWM0 backlight, TPS65132 LCD bias on I2C6, Stage 5b Mali-G57 MC2
 + * GPU (Panfrost + MFGCFG + VGPU supply), plus Stage 6a SPI0 Chipone
-+ * ICNL9922C TDDI touchscreen, MT6779 Volume Down keypad, and vibrator.
++ * ICNL9922C TDDI touchscreen, MT6779 Volume Down keypad, vibrator, plus
++ * Stage 6b CPUFreq/EFUSE/AUXADC/LVTS/PMIC thermal, CW2217 fuel gauge,
++ * SC89601A charger + OTG VBUS, and MMC1 microSD.
 + */
 +
 +/dts-v1/;
 +
 +#include <dt-bindings/gpio/gpio.h>
++#include <dt-bindings/iio/adc/mediatek,mt6358-auxadc.h>
 +#include <dt-bindings/input/input.h>
 +#include <dt-bindings/regulator/mediatek,mt6397-regulator.h>
 +#include <dt-bindings/usb/pd.h>
@@ -64,6 +69,15 @@ index 0000000..b1f2311
 +			compatible = "android,firmware";
 +			hardware = "mt6789";
 +		};
++	};
++
++	battery: battery {
++		compatible = "simple-battery";
++		charge-full-design-microamp-hours = <5000000>;
++		voltage-min-design-microvolt = <3400000>;
++		voltage-max-design-microvolt = <4450000>;
++		constant-charge-voltage-max-microvolt = <4450000>;
++		constant-charge-current-max-microamp = <3000000>;
 +	};
 +
 +	backlight_lcd: backlight {
@@ -267,6 +281,70 @@ index 0000000..b1f2311
 +		device_type = "memory";
 +		reg = <0x00 0x40000000 0x02 0x00000000>;
 +	};
++	mt6366_temp: pmic-thermal {
++		compatible = "mediatek,mt6366-pmic-temp";
++		io-channels = <&pmic_adc MT6358_AUXADC_CHIP_TEMP>,
++			      <&pmic_adc MT6358_AUXADC_VCORE_TEMP>,
++			      <&pmic_adc MT6358_AUXADC_VPROC_TEMP>,
++			      <&pmic_adc MT6358_AUXADC_VGPU_TEMP>;
++		io-channel-names = "pmic6366_ts1", "pmic6366_ts2",
++				   "pmic6366_ts3", "pmic6366_ts4";
++		nvmem-cells = <&mt6366_thermal_efuse>;
++		nvmem-cell-names = "mt6366_e_data";
++		#thermal-sensor-cells = <1>;
++	};
++};
++
++&cpu0 {
++	cpu-supply = <&mt6366_vproc11_reg>;
++};
++
++&cpu1 {
++	cpu-supply = <&mt6366_vproc11_reg>;
++};
++
++&cpu2 {
++	cpu-supply = <&mt6366_vproc11_reg>;
++};
++
++&cpu3 {
++	cpu-supply = <&mt6366_vproc11_reg>;
++};
++
++&cpu4 {
++	cpu-supply = <&mt6366_vproc11_reg>;
++};
++
++&cpu5 {
++	cpu-supply = <&mt6366_vproc11_reg>;
++};
++
++&cpu6 {
++	cpu-supply = <&mt6366_vproc12_reg>;
++};
++
++&cpu7 {
++	cpu-supply = <&mt6366_vproc12_reg>;
++};
++
++&mmc1 {
++	pinctrl-names = "default", "state_uhs";
++	pinctrl-0 = <&mmc1_pins_default>;
++	pinctrl-1 = <&mmc1_pins_uhs>;
++	bus-width = <4>;
++	max-frequency = <200000000>;
++	cap-sd-highspeed;
++	sd-uhs-sdr12;
++	sd-uhs-sdr25;
++	sd-uhs-sdr50;
++	sd-uhs-sdr104;
++	sd-uhs-ddr50;
++	no-mmc;
++	no-sdio;
++	cd-gpios = <&pio 7 GPIO_ACTIVE_LOW>;
++	vmmc-supply = <&mt6366_vmch_reg>;
++	vqmmc-supply = <&mt6366_vmc_reg>;
++	status = "okay";
 +};
 +
 +&uart0 {
@@ -294,6 +372,32 @@ index 0000000..b1f2311
 +	};
 +};
 +
++&i2c0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&i2c0_pins>;
++	clock-frequency = <400000>;
++	status = "okay";
++
++	fuel-gauge@64 {
++		compatible = "cellwise,cw2217";
++		reg = <0x64>;
++		shunt-resistor-micro-ohms = <5000>;
++		monitored-battery = <&battery>;
++		cellwise,battery-profile = /bits/ 8 <
++			0x5a 0x00 0x00 0x00 0x00 0x00 0x00 0x00
++			0xa8 0xb2 0xb9 0xb7 0xa4 0x9d 0xe2 0xd1
++			0xc7 0xff 0xdb 0x9c 0x8a 0x71 0x61 0x56
++			0x4f 0x4d 0x49 0xac 0x9a 0xde 0x53 0xc4
++			0xb9 0xc5 0xce 0xd4 0xd5 0xd3 0xd1 0xcd
++			0xcb 0xd1 0xd7 0xb4 0xa2 0x96 0x8d 0x86
++			0x81 0x83 0x8a 0x93 0xa9 0x85 0x68 0x5f
++			0x20 0x00 0xab 0x10 0x00 0xa0 0x7a 0x00
++			0x00 0x00 0x64 0x20 0xc3 0x83 0x00 0x00
++			0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x40
++		>;
++	};
++};
++
 +&i2c5 {
 +	pinctrl-names = "default";
 +	pinctrl-0 = <&i2c5_pins>;
@@ -307,6 +411,7 @@ index 0000000..b1f2311
 +		pinctrl-0 = <&tcpc_pins>;
 +		interrupt-parent = <&pio>;
 +		interrupts = <13 IRQ_TYPE_LEVEL_LOW>;
++		vbus-supply = <&charger_vbus>;
 +		wakeup-source;
 +
 +		connector {
@@ -325,6 +430,27 @@ index 0000000..b1f2311
 +					remote-endpoint = <&usb0_ep>;
 +				};
 +			};
++		};
++	};
++	charger@6a {
++		compatible = "southchip,sc89601a", "ti,bq25890";
++		reg = <0x6a>;
++		pinctrl-names = "default";
++		pinctrl-0 = <&charger_pins>;
++		interrupt-parent = <&pio>;
++		interrupts = <12 IRQ_TYPE_EDGE_FALLING>;
++		ti,battery-regulation-voltage = <4450000>;
++		ti,charge-current = <3000000>;
++		ti,termination-current = <250000>;
++		ti,precharge-current = <480000>;
++		ti,minimum-sys-voltage = <3500000>;
++		ti,boost-voltage = <5000000>;
++		ti,boost-max-current = <1200000>;
++		monitored-battery = <&battery>;
++		power-supplies = <&tcpc>;
++
++		charger_vbus: usb-otg-vbus {
++			regulator-name = "usb-otg-vbus";
 +		};
 +	};
 +};
@@ -374,6 +500,58 @@ index 0000000..b1f2311
 +};
 +
 +&pio {
++	charger_pins: charger-default-pins {
++		pins-irq {
++			pinmux = <PINMUX_GPIO12__FUNC_GPIO12>;
++			input-enable;
++			bias-pull-up;
++		};
++	};
++
++	mmc1_pins_default: mmc1-default-pins {
++		pins-cmd-dat {
++			pinmux = <PINMUX_GPIO72__FUNC_MSDC1_CMD>,
++				 <PINMUX_GPIO73__FUNC_MSDC1_DAT0>,
++				 <PINMUX_GPIO74__FUNC_MSDC1_DAT1>,
++				 <PINMUX_GPIO75__FUNC_MSDC1_DAT2>,
++				 <PINMUX_GPIO76__FUNC_MSDC1_DAT3>;
++			input-enable;
++			drive-strength = <4>;
++			bias-pull-up = <MTK_PUPD_SET_R1R0_01>;
++		};
++
++		pins-clk {
++			pinmux = <PINMUX_GPIO71__FUNC_MSDC1_CLK>;
++			drive-strength = <4>;
++			bias-pull-down = <MTK_PUPD_SET_R1R0_10>;
++		};
++
++		pins-insert {
++			pinmux = <PINMUX_GPIO7__FUNC_GPIO7>;
++			input-enable;
++			bias-pull-up;
++		};
++	};
++
++	mmc1_pins_uhs: mmc1-uhs-pins {
++		pins-cmd-dat {
++			pinmux = <PINMUX_GPIO72__FUNC_MSDC1_CMD>,
++				 <PINMUX_GPIO73__FUNC_MSDC1_DAT0>,
++				 <PINMUX_GPIO74__FUNC_MSDC1_DAT1>,
++				 <PINMUX_GPIO75__FUNC_MSDC1_DAT2>,
++				 <PINMUX_GPIO76__FUNC_MSDC1_DAT3>;
++			input-enable;
++			drive-strength = <4>;
++			bias-pull-up = <MTK_PUPD_SET_R1R0_01>;
++		};
++
++		pins-clk {
++			pinmux = <PINMUX_GPIO71__FUNC_MSDC1_CLK>;
++			drive-strength = <4>;
++			bias-pull-down = <MTK_PUPD_SET_R1R0_10>;
++		};
++	};
++
 +	lcd_bias_pins: lcd-bias-default-pins {
 +		pins-bias {
 +			pinmux = <PINMUX_GPIO108__FUNC_GPIO108>,
@@ -487,6 +665,25 @@ index 0000000..b1f2311
 +		interrupts = <137 IRQ_TYPE_LEVEL_HIGH>;
 +		interrupt-controller;
 +		#interrupt-cells = <2>;
++
++		pmic_adc: adc {
++			compatible = "mediatek,mt6358-auxadc";
++			#io-channel-cells = <1>;
++		};
++
++		pmic_efuse: efuse {
++			compatible = "mediatek,mt6358-efuse";
++
++			nvmem-layout {
++				compatible = "fixed-layout";
++				#address-cells = <1>;
++				#size-cells = <1>;
++
++				mt6366_thermal_efuse: thermal-cali@40 {
++					reg = <0x40 0x0c>;
++				};
++			};
++		};
 +
 +		mt6358rtc: rtc {
 +			compatible = "mediatek,mt6366-rtc", "mediatek,mt6358-rtc";
@@ -815,6 +1012,43 @@ index 0000000..b1f2311
 +		};
 +	};
 +};
++
++&thermal_zones {
++	ap-ntc-thermal {
++		polling-delay = <0>;
++		polling-delay-passive = <0>;
++		thermal-sensors = <&tboard_thermistor1>;
++	};
++
++	ltepa-ntc-thermal {
++		polling-delay = <0>;
++		polling-delay-passive = <0>;
++		thermal-sensors = <&tboard_thermistor2>;
++	};
++
++	pmic-pmu-thermal {
++		polling-delay = <0>;
++		polling-delay-passive = <0>;
++		thermal-sensors = <&mt6366_temp 0>;
++	};
++
++	pmic-bk1-thermal {
++		polling-delay = <0>;
++		polling-delay-passive = <0>;
++		thermal-sensors = <&mt6366_temp 1>;
++	};
++
++	pmic-bk2-thermal {
++		polling-delay = <0>;
++		polling-delay-passive = <0>;
++		thermal-sensors = <&mt6366_temp 2>;
++	};
++
++	pmic-bk3-thermal {
++		polling-delay = <0>;
++		polling-delay-passive = <0>;
++		thermal-sensors = <&mt6366_temp 3>;
++	};
++};
 -- 
-2.55.0
-
+2.47.0
