@@ -177,6 +177,10 @@ CONFIG_DMABUF_HEAPS=y
 CONFIG_DMABUF_HEAPS_SYSTEM=y
 CONFIG_DMABUF_HEAPS_CMA=y
 
+# OP-TEE Trusted Execution Environment (/dev/tee0, /dev/teepriv0)
+CONFIG_TEE=y
+CONFIG_OPTEE=y
+
 # Bringup telemetry: allow Loki /l_ini to snapshot EL3/EL2/RKP_NS rings to ESP via /dev/mem
 CONFIG_DEVMEM=y
 # CONFIG_STRICT_DEVMEM is not set

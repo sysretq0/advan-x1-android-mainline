@@ -36,6 +36,11 @@
 			compatible = "android,firmware";
 			hardware = "mt6789";
 		};
+
+		optee {
+			compatible = "linaro,optee-tz";
+			method = "smc";
+		};
 	};
 
 	battery: battery {
