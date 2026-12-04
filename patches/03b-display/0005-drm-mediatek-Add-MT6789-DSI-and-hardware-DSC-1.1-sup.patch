@@ -14,13 +14,6 @@ rather than stalling on a clock-gated bootloader OVL0_2L.
 Signed-off-by: sysretq0 <sysretq0@proton.me>
 Signed-off-by: sysretq0 <324514544+sysretq0@users.noreply.github.com>
 ---
- drivers/gpu/drm/mediatek/mtk_crtc.c     |  13 +-
- drivers/gpu/drm/mediatek/mtk_ddp_comp.c | 216 ++++++++++++++++-
- drivers/gpu/drm/mediatek/mtk_ddp_comp.h |  17 ++
- drivers/gpu/drm/mediatek/mtk_disp_drv.h |   3 +
- drivers/gpu/drm/mediatek/mtk_dsi.c      | 405 ++++++++++++++++++++++++++------
- 5 files changed, 572 insertions(+), 82 deletions(-)
-
 diff --git a/drivers/gpu/drm/mediatek/mtk_crtc.c b/drivers/gpu/drm/mediatek/mtk_crtc.c
 index 97e3ff4..00232cd 100644
 --- a/drivers/gpu/drm/mediatek/mtk_crtc.c
@@ -490,7 +483,7 @@ index 7961139..9ae033d 100644
  
  #define DSI_PHY_TIMECON0	0x110
  #define LPX				GENMASK(7, 0)
-@@ -143,9 +154,13 @@
+@@ -143,9 +154,12 @@
  #define VM_CMD_EN			BIT(0)
  #define TS_VFP_EN			BIT(5)
  
@@ -500,7 +493,6 @@ index 7961139..9ae033d 100644
  /* DSI_SHADOW_DEBUG */
  #define FORCE_COMMIT			BIT(0)
  #define BYPASS_SHADOW			BIT(1)
-+#define READ_WORKING			BIT(2)
  
  /* CMDQ related bits */
  #define CONFIG				GENMASK(7, 0)
@@ -836,19 +828,13 @@ index 7961139..9ae033d 100644
  	}
  
  	ret = clk_prepare_enable(dsi->digital_clk);
-@@ -732,11 +868,36 @@ static int mtk_dsi_poweron(struct mtk_dsi *dsi)
+@@ -732,11 +868,32 @@ static int mtk_dsi_poweron(struct mtk_dsi *dsi)
  
  	mtk_dsi_enable(dsi);
  
--	if (dsi->driver_data->has_shadow_ctl)
--		writel(FORCE_COMMIT | BYPASS_SHADOW,
-+	if (dsi->driver_data->has_shadow_ctl) {
-+		u32 shadow = dsi->driver_data->mt6789_dphy_timing ?
-+			     (BYPASS_SHADOW | READ_WORKING) :
-+			     (FORCE_COMMIT | BYPASS_SHADOW);
-+		writel(shadow,
+ 	if (dsi->driver_data->has_shadow_ctl)
+ 		writel(FORCE_COMMIT | BYPASS_SHADOW,
  		       dsi->regs + dsi->driver_data->reg_shadow_dbg_off);
-+	}
  
 +	if (readl(dsi->regs + DSI_MODE_CTRL) & MODE) {
 +		u32 val;
@@ -959,7 +945,7 @@ index 7961139..9ae033d 100644
 +	}
 +
 +	if (dsi->driver_data->has_shadow_ctl)
-+		writel(BYPASS_SHADOW | READ_WORKING,
++		writel(FORCE_COMMIT | BYPASS_SHADOW,
 +		       dsi->regs + dsi->driver_data->reg_shadow_dbg_off);
 +
 +	if (readl(dsi->regs + DSI_MODE_CTRL) & MODE) {
