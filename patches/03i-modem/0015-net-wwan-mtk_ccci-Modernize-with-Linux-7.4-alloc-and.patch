@@ -1,0 +1,46 @@
+From 646782d4094d26dfd42cf72b0b411c682f6ac1e1 Mon Sep 17 00:00:00 2001
+From: sysretq0 <sysretq0@proton.me>
+Date: Fri, 27 Nov 2026 01:54:18 +0700
+Subject: [PATCH] net: wwan: mtk_ccci: Modernize with devm_pm_runtime_enable
+
+Convert mtk_ccci_core.c to devm_pm_runtime_enable() (compatible with
+Linux 7.3 ACK).
+
+Signed-off-by: sysretq0 <sysretq0@proton.me>
+---
+ drivers/net/wwan/mtk_ccci/mtk_ccci_core.c | 6 ++++--
+ 1 file changed, 4 insertions(+), 2 deletions(-)
+
+diff --git a/drivers/net/wwan/mtk_ccci/mtk_ccci_core.c b/drivers/net/wwan/mtk_ccci/mtk_ccci_core.c
+index 2b7cf44..7018560 100644
+--- a/drivers/net/wwan/mtk_ccci/mtk_ccci_core.c
++++ b/drivers/net/wwan/mtk_ccci/mtk_ccci_core.c
+@@ -1813,6 +1813,10 @@ static int mtk_ccci_probe(struct platform_device *pdev)
+ 	if (ret)
+ 		goto err_wq;
+ 
++	ret = devm_pm_runtime_enable(&pdev->dev);
++	if (ret)
++		goto err_wq;
++
+ 	ret = mtk_ccci_fs_register(ccci);
+ 	if (ret) {
+ 		dev_err(&pdev->dev, "failed to register /dev/ccci_fs: %d\n", ret);
+@@ -1830,7 +1834,6 @@ static int mtk_ccci_probe(struct platform_device *pdev)
+ 		dev_warn(&pdev->dev, "DPMAIF init failed (%d); continuing without IP data plane\n",
+ 			 ret);
+ 
+-	pm_runtime_enable(&pdev->dev);
+ 	device_init_wakeup(&pdev->dev, true);
+ 	mtk_ccci_park_md(ccci);
+ 
+@@ -1870,7 +1873,6 @@ static void mtk_ccci_remove(struct platform_device *pdev)
+ 	 * Do not power off MT6789_POWER_DOMAIN_MD while MD is running: BL31
+ 	 * has no EL3 MD-stop SMC and asserting AXI protection would hang.
+ 	 */
+-	pm_runtime_disable(&pdev->dev);
+ 	clk_bulk_disable_unprepare(ccci->num_ccif_clks, ccci->ccif_clks);
+ 	for (i = 0; i < ccci->num_ccif_clks; i++)
+ 		clk_put(ccci->ccif_clks[i].clk);
+-- 
+2.43.0
