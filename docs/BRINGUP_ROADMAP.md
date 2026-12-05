@@ -17,16 +17,19 @@ a time from lowest SoC subsystem upward, taking proven components verbatim from
 | 6a | Touch & haptics | SPI (`04-peripherals/0001..0002`), `chipone_icnl9922c` (`04-peripherals/0018..0019,0047,0050`), `regulator-haptic` | Touch + vibration work; AOSP/LineageOS 24 recovery verified on slot `_a` | **Passed (hw)** |
 | 6b | Power & thermal | CPUFreq HW, LVTS + PMIC thermal, CW2217 fuel gauge, SC89601A charger, MSDC1 microSD | `health` `default-aidl` + thermal zones work | **Passed (hw)** |
 | 6c | Audio | MT6789 AFE + MT6366 + FS1599 + ACCDET (`01-clk/0006..0007`, `04-peripherals/0020..0021,0046,0052,0059,0061,0065`) + `fs1599.fsm` | `audio-hal_mainline` playback & capture | **Kernel passed / HAL wiring** |
-| 6d | Sensors & LED | SCP RV55 IIO sensorhub (`03g-sensors/*`) + AW3641E flash | `sensors-hal_mainline` reports 5 IIO sensors | **Active (ported)** |
-| 6e | Wi-Fi & BT | CONN PD + BTIF (`03-soc-power/0021`, `04-peripherals/0067`) + `drivers/connsys/` + ConnSys firmware | Wi-Fi (`apex-aosp`) + BT (`default-aidl`) | Pending |
-| 6f | Media / Modem / NFC | MM clocks + JPEG + H.264 VDEC (`01-clk/0008..0009`, `03-soc-power/0022`, `04-peripherals/0072..0075`), CCCI modem (`03-soc-power/0020`, `04-peripherals/0025..0040,0048,0051,0055,0062..0064,0076`), ST21NFCD | Optional subsystems enabled & verified | Pending |
-| 7 | SELinux enforcing | `TARGET_ENABLE_SELOGGER := true`, `check_sepolicy.py` | Enforcing boot, 0 denials in normal session | Pending |
-| 8 | Done | Remove `TARGET_INITIAL_BRINGUP`, set `TARGET_SUPPORTS_SUSPEND := true` | Clean release README & verified images | Pending |
+| 6d | Sensors & LED | SCP RV55 IIO sensorhub (`03g-sensors/*`) + AW3641E flash | `sensors-hal_mainline` reports 5 IIO sensors | **Active (ported)** — ported in `91e0202` (2026-12-04) as part of 6d–6f; `48fff93` reverted to 6d-only 12 min later, so 6d is the active stage |
+| 6e | Wi-Fi & BT | CONN PD + BTIF (`03-soc-power/0021`, `04-peripherals/0067`) + `drivers/connsys/` + ConnSys firmware | Wi-Fi (`apex-aosp`) + BT (`default-aidl`) | Pending — ported in `91e0202`, removed by `48fff93`; to be re-ported in Stage 6e |
+| 6f | Media / Modem / NFC | MM clocks + JPEG + H.264 VDEC (`01-clk/0008..0009`, `03-soc-power/0022`, `04-peripherals/0072..0075`), CCCI modem (`03-soc-power/0020`, `04-peripherals/0025..0040,0048,0051,0055,0062..0064,0076`), ST21NFCD | Optional subsystems enabled & verified | Pending — ported in `91e0202`, removed by `48fff93`; to be re-ported in Stage 6f |
+| 7 | SELinux enforcing | `TARGET_ENABLE_SELOGGER := true`, `check_sepolicy.py` | Enforcing boot, 0 denials in normal session | Pending — device tree started Stage 7 on 2026-12-04 (`TARGET_INITIAL_BRINGUP` removed, Mesa + `drm_hwcomposer`); enforcing still to be verified on-device |
+| 8 | Done | Remove `TARGET_INITIAL_BRINGUP`, set `TARGET_SUPPORTS_SUSPEND := true` | Clean release README & verified images | Pending — `TARGET_INITIAL_BRINGUP` removal already done in the device tree (2026-12-04); release README / verified images still pending |
 
 ## Rules
 
 - Add **one** stage at a time; never jump ahead before the prior stage exit
   criterion is verified on hardware.
+- 2026-12-04 example of that rule: `91e0202` ported Stages 6d–6f together;
+  `48fff93` reverted to Stage 6d scope only 12 minutes later. Do not re-add
+  6e/6f code (CONNSYS, CCCI modem, VDEC/JPEG, ST21NFC) ahead of its stage.
 - Keep `dts/mt6789.dtsi` and `dts/mt6789-advan-x1.dts` strictly scoped to the
   active stage and byte-identical to `patches/04-dts/`.
-- Keep `lk_a` untouched (Loki v3 `advan_x1_v5` baseline is already flashed on slot `_a`; inspect/configure telemetry with unified `/usr/local/bin/loki`).
+- Inspect/configure telemetry with unified `sudo loki`.
